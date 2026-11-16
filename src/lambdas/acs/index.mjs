@@ -16,10 +16,14 @@ export const handler = async (event) => {
     serviceProvider.post_assert(identityProvider, {request_body: requestBody}, function(err, saml_response) {
       if (err) {
         console.log(err);
+        // The saml2-js messages are generic ("SAML Assertion signature check failed!" and the like)
+        // and are passed on so the frontend can report why the login failed. Truncated because
+        // some wrap util.inspect output.
+        const reason = encodeURIComponent(String(err?.message ?? err).slice(0, 100));
         resolve({
           statusCode: 303,
           headers: {
-            "Location": "https://triratna.directory/?loginError=err",
+            "Location": `https://triratna.directory/?loginError=err&reason=${reason}`,
           }
         });
       } else {

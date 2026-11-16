@@ -4,7 +4,9 @@ import {
   createBrowserRouter,
   RouterProvider,
   Outlet,
+  useRouteError,
 } from "react-router";
+import { reportError } from "../../utilities/errorReporting";
 import { useCallback, useEffect, useState } from "react";
 import { DataResponse, DataSource, SortBy } from "../../utilities/types";
 import {
@@ -162,6 +164,10 @@ export default function AppLoggedIn({ source }: { source: DataSource }) {
 }
 
 function RouterError() {
+  const error = useRouteError();
+  useEffect(() => {
+    reportError("Page crashed", error, { path: window.location.pathname });
+  }, [error]);
   return <ErrorState statusCode={500} />;
 }
 
@@ -204,7 +210,14 @@ function AppMaitrijala() {
           setData(json);
         })
         .catch((error) => {
+          // With cached data the user still sees the directory, just slightly stale, so only the
+          // case that ends on the error screen is reported
           if (!cachedData) {
+            reportError("Could not load data", error, {
+              hasJwt: cookies.jwt !== undefined,
+              cacheSchemaVersion,
+              online: navigator.onLine,
+            });
             setError(500);
           }
         });

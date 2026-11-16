@@ -6,6 +6,7 @@ import "./App.css";
 import { CookiesProvider, useCookies } from "react-cookie";
 import ErrorState from "../ErrorState/ErrorState";
 import { samlLogin } from "../../utilities/saml";
+import { reportError } from "../../utilities/errorReporting";
 import { ToastContainer } from "react-toastify";
 
 export default function App() {
@@ -34,6 +35,18 @@ function AppLoginNegotiation() {
       window.location.href = "/";
     }
   })
+
+  useEffect(() => {
+    const loginError = searchParams?.get("loginError");
+    // "om" is the expected "not an order member" case, which has its own message
+    if (loginError && loginError !== "om") {
+      reportError("Login failed", undefined, {
+        loginError,
+        reason: searchParams?.get("reason"),
+        referrer: document.referrer,
+      });
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (searchParams?.has("iosLogin")) {
@@ -69,6 +82,7 @@ function AppLoginRedirector() {
     if (!isLoggedIn) {
       samlLogin((error, login_url) => {
         if (error) {
+          reportError("Could not create login request", error);
           setError(error);
         } else {
           window.location.href = login_url;
