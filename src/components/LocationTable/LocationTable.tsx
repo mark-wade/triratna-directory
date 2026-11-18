@@ -20,7 +20,7 @@ export default function LocationTable() {
   ) : null;
   return (
     <NavWrapper
-      title={name ? locations[name].name : undefined}
+      title={name ? locations[name]?.name : undefined}
       className="bg-gray-100"
     >
       <MasterDetailTable

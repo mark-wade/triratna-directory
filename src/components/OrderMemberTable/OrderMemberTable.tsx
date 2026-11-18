@@ -192,7 +192,7 @@ export default function OrderMemberTable() {
 
   return (
     <NavWrapper
-      title={name ? orderMembers[name].name : undefined}
+      title={name ? orderMembers[name]?.name : undefined}
       className="bg-gray-100"
     >
       <MasterDetailTable
