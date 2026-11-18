@@ -19,6 +19,12 @@ export function initErrorReporting() {
       httpBodies: [],
       urlQueryParams: { allow: ["loginError", "reason"] },
     },
+    ignoreErrors: [
+      // Safari aborts a view transition if the viewport changes during it (e.g. the device is
+      // rotated). React Router doesn't handle the rejected promise, but the navigation itself still
+      // completes, so nothing is wrong from the user's point of view.
+      "Transition was aborted because of invalid state",
+    ],
   });
 }
 
