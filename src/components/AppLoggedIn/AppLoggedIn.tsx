@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DataResponse, DataSource, SortBy } from "../../utilities/types";
 import {
   SCHEMA_VERSION,
+  readCachedData,
   updateCachedOrderMemberContact,
   writeCachedData,
 } from "../../utilities/dataCache";
@@ -171,64 +172,77 @@ function RouterError() {
   return <ErrorState statusCode={500} />;
 }
 
+// fetch rejects with a TypeError ("Load failed" in Safari) when the request doesn't get a response
+// at all, which on phones is often a brief drop in connection, so when there is no cache to fall
+// back on it is worth one more try before showing the error screen
+async function fetchData(jwt: string, retryOnNetworkError: boolean): Promise<DataResponse> {
+  let response: Response;
+  try {
+    response = await fetch(
+      (process.env.API_URL
+        ? process.env.API_URL
+        : "https://api.triratna.directory") + "/data",
+      {
+        headers: {
+          Authorization: `Bearer ${jwt}`,
+        },
+      }
+    );
+  } catch (error) {
+    if (retryOnNetworkError && error instanceof TypeError) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return fetchData(jwt, false);
+    }
+    throw error;
+  }
+  if (response.status !== 200) {
+    throw new Error(`Bad response: ${response.status}`);
+  }
+  return response.json();
+}
+
 function AppMaitrijala() {
   const [cookies] = useCookies(["jwt"]);
   const [data, setData] = useState<DataResponse>();
   const [error, setError] = useState<number>();
 
-  const refreshData = useCallback(() => {
-    const cachedData = localStorage.getItem("cacheData");
-    const cacheSchemaVersion = localStorage.getItem("cacheSchemaVersion");
-    const cacheTime = localStorage.getItem("cacheTime");
+  const refreshData = useCallback(async () => {
+    const cached = await readCachedData();
     const cacheTimeout = new Date();
     cacheTimeout.setMinutes(cacheTimeout.getMinutes() - 5);
 
     if (
-      !cachedData ||
-      !cacheTime ||
-      cacheSchemaVersion !== SCHEMA_VERSION ||
-      parseInt(cacheTime) < cacheTimeout.getTime()
+      cached &&
+      cached.schemaVersion === SCHEMA_VERSION &&
+      cached.time >= cacheTimeout.getTime()
     ) {
-      fetch(
-        (process.env.API_URL
-          ? process.env.API_URL
-          : "https://api.triratna.directory") + "/data",
-        {
-          headers: {
-            Authorization: `Bearer ${cookies.jwt}`,
-          },
-        }
-      )
-        .then((response) => {
-          if (response.status !== 200) {
-            throw new Error(`Bad response: ${response.status}`);
-          }
-          return response.json();
-        })
-        .then((json) => {
-          writeCachedData(json);
-          setData(json);
-        })
-        .catch((error) => {
-          // With cached data the user still sees the directory, just slightly stale, so only the
-          // case that ends on the error screen is reported
-          if (!cachedData) {
-            reportError("Could not load data", error, {
-              hasJwt: cookies.jwt !== undefined,
-              cacheSchemaVersion,
-              online: navigator.onLine,
-            });
-            setError(500);
-          }
+      return;
+    }
+
+    try {
+      const json = await fetchData(cookies.jwt, cached === undefined);
+      setData(json);
+      writeCachedData(json);
+    } catch (error) {
+      // With cached data the user still sees the directory, just slightly stale, so only the
+      // case that ends on the error screen is reported
+      if (!cached) {
+        reportError("Could not load data", error, {
+          hasJwt: cookies.jwt !== undefined,
+          online: navigator.onLine,
         });
+        setError(500);
+      }
     }
   }, [cookies.jwt]);
 
   useEffect(() => {
-    const cachedData = localStorage.getItem("cacheData");
-    if (cachedData) {
-      setData(JSON.parse(cachedData));
-    }
+    readCachedData().then((cached) => {
+      // The fetch may already have finished, in which case its data is newer
+      if (cached) {
+        setData((current) => current ?? cached.data);
+      }
+    });
     refreshData();
   }, [refreshData]);
 

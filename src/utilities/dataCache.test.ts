@@ -1,10 +1,19 @@
-import { SCHEMA_VERSION, writeCachedData } from "./dataCache";
+import "fake-indexeddb/auto";
+import {
+  SCHEMA_VERSION,
+  readCachedData,
+  updateCachedOrderMemberContact,
+  writeCachedData,
+} from "./dataCache";
 import { reportError } from "./errorReporting";
 import { DataResponse } from "./types";
 
 jest.mock("./errorReporting", () => ({ reportError: jest.fn() }));
 
-const data = { orderMembers: {}, locations: {} } as unknown as DataResponse;
+const data = {
+  orderMembers: { Dhammakumara: { name: "Dhammakumara" } },
+  locations: {},
+} as unknown as DataResponse;
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -12,31 +21,63 @@ afterEach(() => {
   (reportError as jest.Mock).mockClear();
 });
 
-test("writes the data with its time and schema version", () => {
-  writeCachedData(data);
+test("reads back the data with its time and schema version", async () => {
+  const before = new Date().getTime();
+  await writeCachedData(data);
 
-  expect(localStorage.getItem("cacheData")).toBe(JSON.stringify(data));
-  expect(localStorage.getItem("cacheTime")).not.toBeNull();
-  expect(localStorage.getItem("cacheSchemaVersion")).toBe(SCHEMA_VERSION);
+  const cached = await readCachedData();
+
+  expect(cached?.data).toEqual(data);
+  expect(cached?.schemaVersion).toBe(SCHEMA_VERSION);
+  expect(cached?.time).toBeGreaterThanOrEqual(before);
   expect(reportError).not.toHaveBeenCalled();
 });
 
-test("clears the old cache instead of throwing when the quota is exceeded", () => {
+test("caches a member's updated contact details", async () => {
+  const contact = { email: "test@example.com" } as never;
+
+  const updated = updateCachedOrderMemberContact(data, "Dhammakumara", contact);
+  // Let the write finish
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(updated.orderMembers.Dhammakumara.contact).toBe(contact);
+  expect((await readCachedData())?.data).toEqual(updated);
+});
+
+test("removes the old localStorage cache", async () => {
   localStorage.setItem("cacheData", "old");
   localStorage.setItem("cacheTime", "1");
   localStorage.setItem("cacheSchemaVersion", "old");
-  jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-  });
 
-  expect(() => writeCachedData(data)).not.toThrow();
+  await readCachedData();
 
   expect(localStorage.getItem("cacheData")).toBeNull();
   expect(localStorage.getItem("cacheTime")).toBeNull();
   expect(localStorage.getItem("cacheSchemaVersion")).toBeNull();
+});
+
+test("reports a failed write instead of throwing", async () => {
+  jest.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  });
+
+  await expect(writeCachedData(data)).resolves.toBeUndefined();
+
   expect(reportError).toHaveBeenCalledWith(
     "Could not cache data",
-    expect.any(DOMException),
-    { length: JSON.stringify(data).length }
+    expect.any(DOMException)
+  );
+});
+
+test("treats an unreadable cache as no cache", async () => {
+  jest.spyOn(IDBObjectStore.prototype, "get").mockImplementation(() => {
+    throw new DOMException("Broken", "UnknownError");
+  });
+
+  await expect(readCachedData()).resolves.toBeUndefined();
+
+  expect(reportError).toHaveBeenCalledWith(
+    "Could not read cached data",
+    expect.any(DOMException)
   );
 });

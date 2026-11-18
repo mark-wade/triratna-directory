@@ -56,4 +56,4 @@ Then simply run this command, with the last argument being the path to that dire
 npm run upload-photos /path/to/photos
 ```
 
-The app refreshes data every 5 minutes so it will take up to that long for the new photos to show. You can force a refresh by clearing your browser's local storage.
+The app refreshes data every 5 minutes so it will take up to that long for the new photos to show. You can force a refresh by clearing the site's data in your browser.
