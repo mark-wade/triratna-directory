@@ -2,6 +2,16 @@ import * as Sentry from "@sentry/react";
 
 const dsn = process.env.SENTRY_DSN;
 
+// Browsers cancel a view transition when another navigation starts before it finishes (e.g. a
+// quick second tap) or the viewport changes during it (e.g. the device is rotated). React Router
+// doesn't handle the rejected promise, but the navigation itself still completes, so nothing is
+// wrong from the user's point of view. Each browser words it differently, e.g.:
+// - Safari: "Transition was skipped. New ViewTransition started"
+// - Safari: "Transition was aborted because of invalid state. Viewport size changed"
+// - Chrome: "Old view transition aborted by new view transition."
+export const VIEW_TRANSITION_INTERRUPTED =
+  /Transition was (skipped|aborted)|view transition aborted/i;
+
 // Without a DSN (e.g. local development) nothing is sent and reportError is a no-op
 export function initErrorReporting() {
   if (!dsn) {
@@ -19,12 +29,7 @@ export function initErrorReporting() {
       httpBodies: [],
       urlQueryParams: { allow: ["loginError", "reason"] },
     },
-    ignoreErrors: [
-      // Safari aborts a view transition if the viewport changes during it (e.g. the device is
-      // rotated). React Router doesn't handle the rejected promise, but the navigation itself still
-      // completes, so nothing is wrong from the user's point of view.
-      "Transition was aborted because of invalid state",
-    ],
+    ignoreErrors: [VIEW_TRANSITION_INTERRUPTED],
   });
 }
 
