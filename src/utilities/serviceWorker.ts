@@ -8,7 +8,7 @@ import { reportError } from "./errorReporting";
 // - when the app comes back to the foreground, if one has been downloaded since
 //
 // Each time the app comes back to the foreground it also checks for a new version, so it is ready
-// to switch to the next time.
+// to switch to the next time (or, if registering failed, tries registering again).
 export function registerServiceWorker() {
   // Not in development, where a cached app would hide changes being made
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
@@ -26,23 +26,55 @@ export function registerServiceWorker() {
     }
   });
 
-  navigator.serviceWorker
-    .register(new URL("../service-worker.ts", import.meta.url), {
-      type: "module",
-    })
-    .then((registration) => {
-      activateWaitingVersion(registration);
+  // Registering downloads service-worker.js, which can fail on a dropped connection or if iOS
+  // suspends the app mid-download. The app works without it (just not offline), so a failure is
+  // retried the next time the app comes back to the foreground rather than waiting for it to be
+  // restarted. Only the first failure is reported, so a device that is offline for a while doesn't
+  // send a report every time it is opened.
+  let registration: ServiceWorkerRegistration | undefined;
+  let registering = false;
+  let reportedFailure = false;
 
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") {
-          activateWaitingVersion(registration);
-          registration.update().catch(() => {
-            // Offline or the server is unreachable - try again next time
+  function register() {
+    registering = true;
+    navigator.serviceWorker
+      // Parcel only builds this as a service worker (with its list of files) when the URL is
+      // written inline here
+      .register(new URL("../service-worker.ts", import.meta.url), {
+        type: "module",
+      })
+      .then((newRegistration) => {
+        registration = newRegistration;
+        activateWaitingVersion(newRegistration);
+      })
+      .catch((error) => {
+        if (!reportedFailure) {
+          reportedFailure = true;
+          reportError("Could not register service worker", error, {
+            online: navigator.onLine,
           });
         }
-      });
-    })
-    .catch((error) => reportError("Could not register service worker", error));
+      })
+      .finally(() => (registering = false));
+  }
+
+  register();
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") {
+      return;
+    }
+    if (!registration) {
+      if (!registering) {
+        register();
+      }
+      return;
+    }
+    activateWaitingVersion(registration);
+    registration.update().catch(() => {
+      // Offline or the server is unreachable - try again next time
+    });
+  });
 }
 
 function activateWaitingVersion(registration: ServiceWorkerRegistration) {
