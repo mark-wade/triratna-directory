@@ -44,6 +44,8 @@ export function reportError(
     console.error(reason, error, extra);
     return;
   }
+  // Whether an error was passed at all, as what was thrown can itself be undefined
+  const errorPassed = arguments.length > 1;
   Sentry.withScope((scope) => {
     scope.setTag("reason", reason);
     if (extra) {
@@ -52,7 +54,26 @@ export function reportError(
     if (error instanceof Error) {
       Sentry.captureException(error);
     } else {
+      // Something other than an Error was thrown, so record what it was - otherwise the report
+      // only says where it was reported from
+      if (errorPassed) {
+        scope.setContext("error", { value: describe(error) });
+      }
       Sentry.captureMessage(reason, "error");
     }
   });
+}
+
+export function describe(value: unknown): string {
+  if (value === undefined || value === null) {
+    return String(value);
+  }
+  if (value instanceof Event) {
+    return `${value.constructor.name} (${value.type})`;
+  }
+  try {
+    return `${Object.prototype.toString.call(value)} ${JSON.stringify(value)?.slice(0, 200)}`;
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
 }

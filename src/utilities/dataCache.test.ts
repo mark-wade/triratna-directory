@@ -81,3 +81,32 @@ test("treats an unreadable cache as no cache", async () => {
     expect.any(DOMException)
   );
 });
+
+test("opens a new connection when the old one has been lost", async () => {
+  // As when iOS closes the connection while the app is suspended
+  const transaction = IDBDatabase.prototype.transaction;
+  jest
+    .spyOn(IDBDatabase.prototype, "transaction")
+    .mockImplementationOnce(() => {
+      throw new DOMException("The database connection is closing.", "InvalidStateError");
+    })
+    .mockImplementation(transaction);
+
+  await writeCachedData(data);
+
+  expect(reportError).not.toHaveBeenCalled();
+  expect((await readCachedData())?.data).toEqual(data);
+});
+
+test("doesn't report a write the browser abandoned without a reason", async () => {
+  jest.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore
+  ) {
+    this.transaction.abort();
+    return {} as IDBRequest<IDBValidKey>;
+  });
+
+  await expect(writeCachedData(data)).resolves.toBeUndefined();
+
+  expect(reportError).not.toHaveBeenCalled();
+});

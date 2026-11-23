@@ -1,4 +1,4 @@
-import { VIEW_TRANSITION_INTERRUPTED } from "./errorReporting";
+import { VIEW_TRANSITION_INTERRUPTED, describe } from "./errorReporting";
 
 // As reported to Sentry (TRIRATNA-DIRECTORY-3, 7, 8 and 9)
 test.each([
@@ -17,4 +17,14 @@ test.each([
   "AbortError: The operation was aborted.",
 ])("still reports other errors: %s", (message) => {
   expect(message).not.toMatch(VIEW_TRANSITION_INTERRUPTED);
+});
+
+test.each([
+  [undefined, "undefined"],
+  [null, "null"],
+  ["oops", '[object String] "oops"'],
+  [{ code: 1 }, '[object Object] {"code":1}'],
+  [new Event("abort"), "Event (abort)"],
+])("describes a thrown %p", (value, description) => {
+  expect(describe(value)).toBe(description);
 });

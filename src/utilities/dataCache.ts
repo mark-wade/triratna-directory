@@ -26,27 +26,65 @@ function openDb(): Promise<IDBDatabase> {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // The browser can close the connection itself, e.g. iOS while the app is suspended
+        db.onclose = forgetDb;
+        resolve(db);
+      };
       request.onerror = () => reject(request.error);
     });
     // Allow a later call to try again rather than being stuck with the failure
-    dbPromise.catch(() => (dbPromise = undefined));
+    dbPromise.catch(forgetDb);
   }
   return dbPromise;
 }
 
+function forgetDb() {
+  dbPromise = undefined;
+}
+
+// The browser abandoned the transaction without giving a reason. In practice this is iOS cutting
+// the connection while the app is suspended (TRIRATNA-DIRECTORY-B: a write started, and was
+// abandoned 50 minutes later when the app came back). Nothing is actually wrong, so it isn't
+// reported.
+class InterruptedError extends Error {
+  constructor() {
+    super("IndexedDB transaction interrupted");
+    this.name = "InterruptedError";
+  }
+}
+
+// The connection was lost, so trying again with a new one should work
+function isLostConnection(error: unknown) {
+  return (
+    error instanceof InterruptedError ||
+    (error instanceof DOMException && error.name === "InvalidStateError")
+  );
+}
+
 async function withStore<T>(
   mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>
+  operation: (store: IDBObjectStore) => IDBRequest<T>,
+  retry = true
 ): Promise<T> {
   const db = await openDb();
-  return new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, mode);
-    const request = operation(transaction.objectStore(STORE_NAME));
-    transaction.oncomplete = () => resolve(request.result);
-    transaction.onerror = transaction.onabort = () =>
-      reject(transaction.error ?? request.error);
-  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, mode);
+      const request = operation(transaction.objectStore(STORE_NAME));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onerror = transaction.onabort = () =>
+        reject(transaction.error ?? new InterruptedError());
+    });
+  } catch (error) {
+    // Never keep using a connection that may be dead - later calls would all fail too
+    forgetDb();
+    if (retry && isLostConnection(error)) {
+      return withStore(mode, operation, false);
+    }
+    throw error;
+  }
 }
 
 // Frees the space used by the cache from before it moved to IndexedDB
@@ -67,7 +105,9 @@ export async function readCachedData(): Promise<CachedData | undefined> {
       store.get(KEY)
     );
   } catch (error) {
-    reportError("Could not read cached data", error);
+    if (!(error instanceof InterruptedError)) {
+      reportError("Could not read cached data", error);
+    }
     return undefined;
   }
 }
@@ -82,7 +122,10 @@ export async function writeCachedData(data: DataResponse) {
   try {
     await withStore("readwrite", (store) => store.put(cached, KEY));
   } catch (error) {
-    reportError("Could not cache data", error);
+    // If interrupted, the data is cached the next time it is refreshed
+    if (!(error instanceof InterruptedError)) {
+      reportError("Could not cache data", error);
+    }
   }
 }
 
