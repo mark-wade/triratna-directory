@@ -129,7 +129,6 @@ export default function OrderMemberMap() {
         <VisibleOrderMembersList
           visibleOrderMembers={orderMembersCurrentlyVisibleOnMap}
           filtered={activeFilters.length > 0}
-          matchingCount={orderMembersToShowOnMap.length}
           filterButton={
             <button
               type="button"
@@ -243,14 +242,11 @@ function MapViewportListener({
 function VisibleOrderMembersList({
   visibleOrderMembers,
   filtered,
-  matchingCount,
   filterButton,
   activeFiltersBar,
 }: {
   visibleOrderMembers: OrderMemberWithGeoLocation[] | null;
   filtered: boolean;
-  // How many order members match the filters, wherever they are on the map
-  matchingCount: number;
   filterButton: ReactNode;
   activeFiltersBar: ReactNode;
 }) {
@@ -268,8 +264,10 @@ function VisibleOrderMembersList({
               {visibleOrderMembers === null ? (
                 <span className="inline-block h-2 w-32 animate-pulse rounded bg-gray-200" />
               ) : filtered ? (
-                `${count(matchingCount, "result", "results")}, ${formatNumber(
-                  visibleOrderMembers.length
+                `${count(
+                  visibleOrderMembers.length,
+                  "result",
+                  "results"
                 )} in this area`
               ) : (
                 `${count(
