@@ -27,11 +27,14 @@ export default function OrderMemberMap() {
 
 
   // Other pages can link to a particular place with ?lat=...&lng=...&zoom=...
+  // The map also keeps these up to date as it moves, so going back to it from a
+  // profile returns to the same view. With no parameters (e.g. tapping the Map
+  // tab), it reopens wherever it was last left during this visit.
   const lat = parseFloat(searchParams.get("lat") ?? "");
   const lng = parseFloat(searchParams.get("lng") ?? "");
   const zoom = parseFloat(searchParams.get("zoom") ?? "");
-  const defaultCenter = isNaN(lat) || isNaN(lng) ? undefined : { lat, lng };
-  const defaultZoom = isNaN(zoom) ? undefined : zoom;
+  const defaultCenter = isNaN(lat) || isNaN(lng) ? lastView?.center : { lat, lng };
+  const defaultZoom = isNaN(zoom) ? lastView?.zoom : zoom;
 
   // TODO: Maybe mapId should be an environment variable?
   return (
@@ -42,6 +45,7 @@ export default function OrderMemberMap() {
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
         <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom}>
           <>
+            <MapViewRecorder />
             <MapViewportListener
               orderMembers={orderMembersToShowOnMap}
               onVisibleChange={setOrderMembersCurrentlyVisibleOnMap}
@@ -60,6 +64,60 @@ export default function OrderMemberMap() {
       </div>
     </div>
   );
+}
+
+// Where the map was last left, so it can reopen there when navigated to without parameters
+let lastView: { center: google.maps.LatLngLiteral; zoom: number } | undefined;
+
+function MapViewRecorder() {
+  const map = useMap();
+  const [, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const state = location.state;
+
+  useEffect(() => {
+    if (!map) return;
+
+    const listener = map.addListener("idle", () => {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      if (!center || zoom === undefined) return;
+
+      const view = {
+        center: { lat: round(center.lat(), 5), lng: round(center.lng(), 5) },
+        zoom: round(zoom, 2),
+      };
+      lastView = view;
+
+      setSearchParams(
+        (params) => {
+          if (
+            params.get("lat") === String(view.center.lat) &&
+            params.get("lng") === String(view.center.lng) &&
+            params.get("zoom") === String(view.zoom)
+          ) {
+            return params;
+          }
+          const next = new URLSearchParams(params);
+          next.set("lat", String(view.center.lat));
+          next.set("lng", String(view.center.lng));
+          next.set("zoom", String(view.zoom));
+          return next;
+        },
+        // Replace rather than push, so the back button still leaves the map,
+        // and keep the state that records where the back button goes
+        { replace: true, preventScrollReset: true, state }
+      );
+    });
+    return () => listener.remove();
+  }, [map, setSearchParams, state]);
+
+  return null;
+}
+
+function round(value: number, decimalPlaces: number) {
+  const factor = 10 ** decimalPlaces;
+  return Math.round(value * factor) / factor;
 }
 
 const MARKER_FOCUS_ZOOM = 14;
