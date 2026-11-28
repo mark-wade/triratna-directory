@@ -1,5 +1,5 @@
 import { reportError } from "./errorReporting";
-import { registerIsReplaced } from "./registerIsReplaced";
+import { isBrowserFailure, registrationDetails } from "./registrationFailure";
 
 // People tend to add the app to their home screen and never reload it, so a new deploy would
 // otherwise never reach them. The service worker downloads a new version in the background; this
@@ -48,12 +48,14 @@ export function registerServiceWorker() {
         registration = newRegistration;
         activateWaitingVersion(newRegistration);
       })
-      .catch((error) => {
-        if (!reportedFailure && !registerIsReplaced()) {
+      .catch(async (error) => {
+        if (!reportedFailure && isBrowserFailure(error)) {
           reportedFailure = true;
-          reportError("Could not register service worker", error, {
-            online: navigator.onLine,
-          });
+          reportError(
+            "Could not register service worker",
+            error,
+            await registrationDetails()
+          );
         }
       })
       .finally(() => (registering = false));
