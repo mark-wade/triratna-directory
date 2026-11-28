@@ -9,6 +9,8 @@ type MapProps = {
   clusterMarkers: boolean;
   defaultCenter?: google.maps.LatLngLiteral;
   defaultZoom?: number;
+  // Called whenever the map stops moving
+  onIdle?: (map: google.maps.Map) => void;
   children: ReactNode
 }
 
@@ -20,7 +22,7 @@ export default function Map({ children, ...props }: MapProps) {
   )
 }
 
-function MapWithApiKeyProvided({ mapId, clusterMarkers, defaultCenter, defaultZoom, children }: MapProps) {
+function MapWithApiKeyProvided({ mapId, clusterMarkers, defaultCenter, defaultZoom, onIdle, children }: MapProps) {
   const [markers, setMarkers] = useState<{ [key: string]: Marker }>({});
 
   const setMarkerRef = useCallback((marker: Marker | null, key: string) => {
@@ -48,7 +50,7 @@ function MapWithApiKeyProvided({ mapId, clusterMarkers, defaultCenter, defaultZo
   }, [clusterer, markers]);
 
   return (
-    <GoogleMap mapId={mapId} style={{ width: '100%', height: '100%' }} defaultCenter={defaultCenter ?? { lat: 0, lng: 0 }} defaultZoom={defaultZoom ?? 3} maxZoom={15}>
+    <GoogleMap mapId={mapId} style={{ width: '100%', height: '100%' }} defaultCenter={defaultCenter ?? { lat: 0, lng: 0 }} defaultZoom={defaultZoom ?? 3} maxZoom={15} onIdle={onIdle && ((e) => onIdle(e.map))}>
       <MapContext value={{ markers, setMarkerRef }}>
         {children}
       </MapContext>

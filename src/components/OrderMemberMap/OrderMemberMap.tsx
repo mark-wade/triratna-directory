@@ -80,6 +80,48 @@ export default function OrderMemberMap() {
   const defaultCenter = isNaN(lat) || isNaN(lng) ? lastView?.center : { lat, lng };
   const defaultZoom = isNaN(zoom) ? lastView?.zoom : zoom;
 
+  // Moving the map updates the URL, which renders this page again, so the markers are kept
+  // the same between renders. Otherwise React renders every marker again each time the map
+  // stops moving, which was measured blocking the page for over two seconds.
+  const markers = useMemo(
+    () =>
+      orderMembersToShowOnMap.map((om) => (
+        <ZoomableMapMarker key={om.id} id={om.id} position={om.location}>
+          <div className="h-6 w-6 leading-6 rounded-full bg-gray-600 text-center text-white" />
+        </ZoomableMapMarker>
+      )),
+    [orderMembersToShowOnMap]
+  );
+
+  // Keep the map's view in the URL as it moves (see above). Replacing rather than pushing means
+  // the back button still leaves the map, and the state keeps where the back button goes.
+  const locationState = location.state;
+  const recordView = useCallback(
+    (map: google.maps.Map) => {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      if (!center || zoom === undefined) return;
+
+      const view = {
+        center: { lat: round(center.lat(), 5), lng: round(center.lng(), 5) },
+        zoom: round(zoom, 2),
+      };
+      lastView = view;
+
+      setSearchParams(
+        (params) => {
+          const next = new URLSearchParams(params);
+          next.set("lat", String(view.center.lat));
+          next.set("lng", String(view.center.lng));
+          next.set("zoom", String(view.zoom));
+          return next;
+        },
+        { replace: true, preventScrollReset: true, state: locationState }
+      );
+    },
+    [setSearchParams, locationState]
+  );
+
   // TODO: Maybe mapId should be an environment variable?
   return (
     <div className="order-member-map flex flex-col split:flex-row">
@@ -117,22 +159,13 @@ export default function OrderMemberMap() {
         />
       </aside>
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
-        <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom}>
+        <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom} onIdle={recordView}>
           <>
-            <MapViewRecorder />
             <MapViewportListener
               orderMembers={orderMembersToShowOnMap}
               onVisibleChange={setOrderMembersCurrentlyVisibleOnMap}
             />
-            {orderMembersToShowOnMap.map((om) => (
-              <ZoomableMapMarker
-                key={om.id}
-                id={om.id}
-                position={om.location}
-              >
-                <div className="h-6 w-6 leading-6 rounded-full bg-gray-600 text-center text-white" />
-              </ZoomableMapMarker>
-            ))}
+            {markers}
           </>
         </GoogleMap>
       </div>
@@ -142,52 +175,6 @@ export default function OrderMemberMap() {
 
 // Where the map was last left, so it can reopen there when navigated to without parameters
 let lastView: { center: google.maps.LatLngLiteral; zoom: number } | undefined;
-
-function MapViewRecorder() {
-  const map = useMap();
-  const [, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const state = location.state;
-
-  useEffect(() => {
-    if (!map) return;
-
-    const listener = map.addListener("idle", () => {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      if (!center || zoom === undefined) return;
-
-      const view = {
-        center: { lat: round(center.lat(), 5), lng: round(center.lng(), 5) },
-        zoom: round(zoom, 2),
-      };
-      lastView = view;
-
-      setSearchParams(
-        (params) => {
-          if (
-            params.get("lat") === String(view.center.lat) &&
-            params.get("lng") === String(view.center.lng) &&
-            params.get("zoom") === String(view.zoom)
-          ) {
-            return params;
-          }
-          const next = new URLSearchParams(params);
-          next.set("lat", String(view.center.lat));
-          next.set("lng", String(view.center.lng));
-          next.set("zoom", String(view.zoom));
-          return next;
-        },
-        // Replace rather than push, so the back button still leaves the map,
-        // and keep the state that records where the back button goes
-        { replace: true, preventScrollReset: true, state }
-      );
-    });
-    return () => listener.remove();
-  }, [map, setSearchParams, state]);
-
-  return null;
-}
 
 function round(value: number, decimalPlaces: number) {
   const factor = 10 ** decimalPlaces;
