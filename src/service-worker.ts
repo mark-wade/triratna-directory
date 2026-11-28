@@ -15,16 +15,41 @@ declare const self: ServiceWorkerGlobalScope;
 const CACHE_NAME = `app-${version}`;
 const INDEX_URL = "/index.html";
 
+// Safari runs one service worker job at a time, and an install that never finishes holds up every
+// later one, so a download that stalls (on a dropped connection, or when the device sleeps) would
+// stop the app ever updating again until Safari is quit. Giving up after this long fails the
+// install instead, so the next check for a new version starts it again from scratch.
+const INSTALL_TIMEOUT_MS = 2 * 60_000;
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      // "reload" so that a stale copy in the HTTP cache is never stored as the new version
-      cache.addAll(
-        [...new Set([INDEX_URL, ...manifest])]
-          .filter((url) => !url.endsWith(".map"))
-          .map((url) => new Request(url, { cache: "reload" }))
-      )
+  // Cancelling the downloads doesn't stop caching one whose body has started arriving, so the
+  // install is failed by the timeout itself rather than waiting for the downloads to give up
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`Install took longer than ${INSTALL_TIMEOUT_MS}ms`));
+    }, INSTALL_TIMEOUT_MS);
+  });
+
+  const cacheEveryFile = caches.open(CACHE_NAME).then((cache) =>
+    // "reload" so that a stale copy in the HTTP cache is never stored as the new version
+    cache.addAll(
+      [...new Set([INDEX_URL, ...manifest])]
+        .filter((url) => !url.endsWith(".map"))
+        .map((url) => new Request(url, { cache: "reload", signal: controller.signal }))
     )
+  );
+
+  event.waitUntil(
+    Promise.race([cacheEveryFile, timedOut])
+      .catch((error) => {
+        // Don't leave part of this version cached - it's only switched to once all of it is there
+        caches.delete(CACHE_NAME);
+        throw error;
+      })
+      .finally(() => clearTimeout(timeout))
   );
 });
 
