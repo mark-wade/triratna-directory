@@ -1,14 +1,14 @@
 import { useParams, useSearchParams } from "react-router";
 import Profile from "../Profile/Profile";
 import { useContext } from "react";
-import { AREAS, SortBy, TableRowData } from "../../utilities/types";
+import { SortBy, TableRowData } from "../../utilities/types";
 import { DataContext } from "../DataContext/DataContext";
 import PageNotFound from "../PageNotFound/PageNotFound";
 import MasterDetailTable from "../MasterDetailTable/MasterDetailTable";
 import NavWrapper from "../NavWrapper/NavWrapper";
 import OrderViewToggle from "../OrderViewToggle/OrderViewToggle";
 import { dateStringToDate } from "../../utilities/dates";
-import { normaliseSadhanaName } from "../../utilities/sadhanas";
+import { orderMemberFilters } from "../../utilities/orderMemberFilters";
 
 export default function OrderMemberTable() {
   const { orderMembers, orderMemberRows } = useContext(DataContext);
@@ -73,122 +73,7 @@ export default function OrderMemberTable() {
       });
   }
 
-  const sadhanas = [
-    ...new Set(
-      Object.values(orderMembers)
-        .flatMap((om) => om.sadhana?.split(","))
-        .filter((sadhana) => sadhana !== undefined && sadhana !== null)
-        .map((sadhana) => normaliseSadhanaName(sadhana.trim()))
-        .filter((sadhana) => sadhana !== null)
-    ),
-  ].sort();
-
-  const filters = [
-    {
-      key: "status",
-      name: "Status",
-      type: "multi" as "multi",
-      defaultValue: ["Active", "Deceased", "Resigned", "Removed"],
-      options: [
-        {
-          value: "Active",
-          name: inYear ? `Active in ${inYear}` : "Active",
-        },
-        {
-          value: "Deceased",
-          name: inYear ? `Deceased in or before ${inYear}` : "Deceased",
-        },
-        {
-          value: "Resigned",
-          name: inYear ? `Resigned in or before ${inYear}` : "Resigned",
-        },
-        {
-          value: "Removed",
-          name: inYear ? `Removed in or before ${inYear}` : "Removed",
-        },
-      ],
-      forceShowActive: inYear ? true : false,
-    },
-    {
-      key: "gender",
-      name: "Gender",
-      type: "single" as "single",
-      defaultValue: "", //["Male", "Female", "NonBinary"],
-      options: [
-        {
-          value: "",
-          name: "Show All",
-        },
-        {
-          value: "Male",
-          name: "Dharmacharis",
-        },
-        {
-          value: "Female",
-          name: "Dharmacharinis",
-        },
-        // {
-        //   value: "NonBinary",
-        //   name: "Non-Binary",
-        // },
-      ],
-    },
-    {
-      key: "area",
-      name: "Area",
-      type: "single" as "single",
-      defaultValue: "",
-      options: [
-        {
-          value: "",
-          name: "Show All",
-        },
-        ...Object.entries(AREAS).map(([k, v]) => {
-          return {
-            value: k,
-            name: v.name,
-          };
-        }),
-      ],
-    },
-    {
-      key: "sadhana",
-      name: "Sadhana (at ordination)",
-      type: "single" as "single",
-      defaultValue: "",
-      options: 
-      [
-        {
-          value: "",
-          name: "Show All",
-        },
-        ...sadhanas.map((sadhana) => ({
-          value: sadhana,
-          name: sadhana,
-        })),
-      ],
-    },
-    {
-      key: "preceptors",
-      name: "Preceptors",
-      type: "single" as "single",
-      defaultValue: "",
-      options: [
-        {
-          value: "",
-          name: "Show All",
-        },
-        {
-          value: "private",
-          name: "Private Preceptors",
-        },
-        {
-          value: "public",
-          name: "Public Preceptors",
-        },
-      ],
-    }
-  ];
+  const filters = orderMemberFilters(orderMembers, inYear);
 
   return (
     <NavWrapper

@@ -17,16 +17,17 @@ export default function FiltersDialog({
   setFilterValues,
   sort,
   setSort,
-  sortOptions,
+  sortOptions = [],
 }: {
   open: boolean;
   setOpen: Dispatch<SetStateAction<boolean>>;
   filters: Filter[];
   filterValues: Record<string, string[]>;
   setFilterValues: (newValues: Record<string, string[]>) => void;
-  sort: SortBy;
-  setSort: Dispatch<SetStateAction<SortBy>>;
-  sortOptions: SortOption[];
+  // Leave out sorting for lists that can't be sorted
+  sort?: SortBy;
+  setSort?: Dispatch<SetStateAction<SortBy>>;
+  sortOptions?: SortOption[];
 }) {
   const onRadioChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     radioSetValue(e.target.name, e.target.value);
@@ -180,7 +181,7 @@ export default function FiltersDialog({
                     <div className="flex h-5 shrink-0 items-center">
                       <div className="group grid size-4 grid-cols-1">
                         <input
-                          onChange={() => setSort(option.by)}
+                          onChange={() => setSort?.(option.by)}
                           defaultChecked={sort === option.by}
                           id={`sort-${option.by}`}
                           name="sort"

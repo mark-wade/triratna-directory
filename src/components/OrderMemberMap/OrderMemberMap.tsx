@@ -6,6 +6,16 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { useMap } from "@vis.gl/react-google-maps";
 import { DataContext } from "../DataContext/DataContext";
 import SkeletonTable from "../SkeletonTable/SkeletonTable";
+import FiltersDialog from "../FiltersDialog/FiltersDialog";
+import ActiveFiltersBar from "../ActiveFiltersBar/ActiveFiltersBar";
+import { AdjustmentsHorizontalIcon } from "@heroicons/react/24/outline";
+import { orderMemberFilters } from "../../utilities/orderMemberFilters";
+import {
+  activeFiltersOf,
+  readFilterValues,
+  rowMatchesFilters,
+  withFilterSearchParams,
+} from "../../utilities/filters";
 
 type OrderMemberWithGeoLocation = {
   id: string;
@@ -13,17 +23,51 @@ type OrderMemberWithGeoLocation = {
 }
 
 export default function OrderMemberMap() {
-  const { orderMembers } = useContext(DataContext);
-  const [searchParams] = useSearchParams();
+  const { orderMembers, orderMemberRows } = useContext(DataContext);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const [orderMembersCurrentlyVisibleOnMap, setOrderMembersCurrentlyVisibleOnMap] = useState<OrderMemberWithGeoLocation[] | null>(null);
+  const [filtersDialogOpen, setFiltersDialogOpen] = useState(false);
+
+  // The same filters as the Order list, except status because only active order members are on the map
+  const filters = useMemo(
+    () => orderMemberFilters(orderMembers).filter((filter) => filter.key !== "status"),
+    [orderMembers]
+  );
+  const filterValues = readFilterValues(filters, searchParams);
+  const activeFilters = activeFiltersOf(filters, filterValues);
+  // The search parameters change every time the map moves, so compare the filters by
+  // value to avoid redrawing every marker when only the view has changed
+  const filterValuesKey = JSON.stringify(filterValues);
+
+  function setFilterValues(newValues: Record<string, string[]>) {
+    setSearchParams(
+      (params) => withFilterSearchParams(params, filters, newValues),
+      // Replace, like moving the map, so the back button still leaves the map
+      { replace: true, preventScrollReset: true, state: location.state }
+    );
+  }
+
+  const orderMemberRowsByKey = useMemo(
+    () => new Map(orderMemberRows.map((row) => [row.key, row])),
+    [orderMemberRows]
+  );
 
   const orderMembersToShowOnMap = useMemo(() => {
+    const values: Record<string, string[]> = JSON.parse(filterValuesKey);
     return Object.entries(orderMembers)
-      .flatMap(([id, om]): OrderMemberWithGeoLocation[] => (
-        om.location && om.status === "Active" ? [{ id, location: om.location }] : []
-      ))
+      .flatMap(([id, om]): OrderMemberWithGeoLocation[] => {
+        if (!om.location || om.status !== "Active") {
+          return [];
+        }
+        const row = orderMemberRowsByKey.get(id);
+        if (!row || !rowMatchesFilters(row, filters, values)) {
+          return [];
+        }
+        return [{ id, location: om.location }];
+      })
       .sort((a, b) => a.id.localeCompare(b.id));
-  }, [orderMembers]);
+  }, [orderMembers, orderMemberRowsByKey, filters, filterValuesKey]);
 
 
   // Other pages can link to a particular place with ?lat=...&lng=...&zoom=...
@@ -40,7 +84,36 @@ export default function OrderMemberMap() {
   return (
     <div className="order-member-map flex flex-col split:flex-row">
       <aside className="order-2 min-h-0 w-full flex-1 overflow-auto border-t border-gray-200 bg-white split:order-1 split:w-80 lg:w-md split:flex-none split:border-t-0 split:border-r">
-        <VisibleOrderMembersList visibleOrderMembers={orderMembersCurrentlyVisibleOnMap} />
+        <VisibleOrderMembersList
+          visibleOrderMembers={orderMembersCurrentlyVisibleOnMap}
+          filtered={activeFilters.length > 0}
+          filterButton={
+            <button
+              type="button"
+              onClick={() => setFiltersDialogOpen(true)}
+              className="-m-2 p-2 text-gray-400 hover:text-gray-500 cursor-pointer"
+            >
+              <span className="sr-only">Filters</span>
+              <AdjustmentsHorizontalIcon aria-hidden="true" className="size-6" />
+            </button>
+          }
+          activeFiltersBar={
+            activeFilters.length > 0 && (
+              <ActiveFiltersBar
+                activeFilters={activeFilters}
+                filterValues={filterValues}
+                setFilterValues={setFilterValues}
+              />
+            )
+          }
+        />
+        <FiltersDialog
+          open={filtersDialogOpen}
+          setOpen={setFiltersDialogOpen}
+          filters={filters}
+          filterValues={filterValues}
+          setFilterValues={setFilterValues}
+        />
       </aside>
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
         <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom}>
@@ -181,8 +254,14 @@ function MapViewportListener({
 
 function VisibleOrderMembersList({
   visibleOrderMembers,
+  filtered,
+  filterButton,
+  activeFiltersBar,
 }: {
   visibleOrderMembers: OrderMemberWithGeoLocation[] | null;
+  filtered: boolean;
+  filterButton: ReactNode;
+  activeFiltersBar: ReactNode;
 }) {
   const { orderMembers } = useContext(DataContext);
   const location = useLocation();
@@ -191,22 +270,30 @@ function VisibleOrderMembersList({
   return (
     <div className="flex h-full flex-col">
       <div className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-3">
-        <h2 className="text-sm font-semibold text-gray-900">In view</h2>
-        <p className="text-xs text-gray-500">
-          {visibleOrderMembers === null
-            ? <span className="inline-block h-2 w-32 animate-pulse rounded bg-gray-200" />
-            : visibleOrderMembers.length === 1
-            ? "1 order member in this area"
-            : `${new Intl.NumberFormat("en-GB").format(
-              visibleOrderMembers.length
-            )} order members in this area`}
-        </p>
+        <div className="flex items-start justify-between gap-x-4">
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">In view</h2>
+            <p className="text-xs text-gray-500">
+              {visibleOrderMembers === null
+                ? <span className="inline-block h-2 w-32 animate-pulse rounded bg-gray-200" />
+                : visibleOrderMembers.length === 1
+                ? "1 order member in this area"
+                : `${new Intl.NumberFormat("en-GB").format(
+                  visibleOrderMembers.length
+                )} order members in this area`}
+            </p>
+          </div>
+          {filterButton}
+        </div>
+        {activeFiltersBar}
       </div>
       {visibleOrderMembers === null ? (
         <SkeletonTable />
       ) : visibleOrderMembers.length === 0 ? (
         <p className="px-4 py-6 text-sm text-gray-500">
-          No order members in this area.
+          {filtered
+            ? "No order members matching these filters in this area."
+            : "No order members in this area."}
         </p>
       ) : (
         <ul className="divide-y divide-gray-100">

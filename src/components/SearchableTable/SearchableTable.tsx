@@ -6,7 +6,12 @@ import {
   TableRowData,
 } from "../../utilities/types.tsx";
 import { useSearchParams } from "react-router";
-import { arrayContainsAny, arraysEqual } from "../../utilities/utilities.ts";
+import {
+  activeFiltersOf,
+  readFilterValues,
+  rowMatchesFilters,
+  withFilterSearchParams,
+} from "../../utilities/filters.ts";
 import { useEffect, useRef, useState } from "react";
 import { searchQueryMatches } from "../../utilities/search.ts";
 import SearchBar from "../SearchBar/SearchBar.tsx";
@@ -46,49 +51,15 @@ export default function SearchableTable({
   // have their name in the search box which breaks the mental model of a link
   useEffect(() => setSearchQuery(""), [searchParams, setSearchQuery]);
 
-  const filterValues: Record<string, string[]> = {};
-  filters.forEach((filter) => {
-    if (searchParams.has(filter.key)) {
-      filterValues[filter.key] = searchParams.getAll(filter.key);
-    } else {
-      if (typeof filter.defaultValue === "string") {
-        filterValues[filter.key] = [filter.defaultValue];
-      } else {
-        filterValues[filter.key] = filter.defaultValue;
-      }
-    }
-  });
-
-  const activeFilters = filters.filter(
-    (filter) =>
-      filter.forceShowActive === true ||
-      !arraysEqual(
-        typeof filter.defaultValue === "string"
-          ? [filter.defaultValue]
-          : filter.defaultValue,
-        filterValues[filter.key]
-      )
-  );
+  const filterValues = readFilterValues(filters, searchParams);
+  const activeFilters = activeFiltersOf(filters, filterValues);
 
   function setFilterValues(newValues: Record<string, string[]>) {
-    const newSearchParams = new URLSearchParams();
-    Object.entries(newValues).forEach(([k, v]) => {
-      const filter = filters.find((f) => f.key === k);
-      if (filter) {
-        if (typeof filter.defaultValue === "string") {
-          if (v[0] !== filter.defaultValue) {
-            newSearchParams.set(k, v[0]);
-          }
-        } else {
-          if (!arraysEqual(v, filter.defaultValue)) {
-            newSearchParams.delete(k);
-            v.forEach((_v) => {
-              newSearchParams.append(k, _v);
-            });
-          }
-        }
-      }
-    });
+    const newSearchParams = withFilterSearchParams(
+      new URLSearchParams(),
+      filters,
+      newValues
+    );
     if (newSearchParams.size > 0 && searchParams.has("in")) {
       newSearchParams.append("in", searchParams.get("in") as string);
     }
@@ -98,22 +69,8 @@ export default function SearchableTable({
 
   const rows = data
     .filter((row) => {
-      for (const filter of filters) {
-        if (
-          !arraysEqual(filterValues[filter.key], [""]) &&
-          !arraysEqual(
-            filterValues[filter.key],
-            typeof filter.defaultValue === "string"
-              ? [filter.defaultValue]
-              : filter.defaultValue
-          ) &&
-          !arrayContainsAny(
-            filterValues[filter.key],
-            row.filterValues[filter.key]
-          )
-        ) {
-          return false;
-        }
+      if (!rowMatchesFilters(row, filters, filterValues)) {
+        return false;
       }
 
       if (
