@@ -87,6 +87,7 @@ export default function OrderMemberMap() {
         <VisibleOrderMembersList
           visibleOrderMembers={orderMembersCurrentlyVisibleOnMap}
           filtered={activeFilters.length > 0}
+          matchingCount={orderMembersToShowOnMap.length}
           filterButton={
             <button
               type="button"
@@ -255,11 +256,14 @@ function MapViewportListener({
 function VisibleOrderMembersList({
   visibleOrderMembers,
   filtered,
+  matchingCount,
   filterButton,
   activeFiltersBar,
 }: {
   visibleOrderMembers: OrderMemberWithGeoLocation[] | null;
   filtered: boolean;
+  // How many order members match the filters, wherever they are on the map
+  matchingCount: number;
   filterButton: ReactNode;
   activeFiltersBar: ReactNode;
 }) {
@@ -270,17 +274,23 @@ function VisibleOrderMembersList({
   return (
     <div className="flex h-full flex-col">
       <div className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-3">
-        <div className="flex items-start justify-between gap-x-4">
+        <div className="flex items-center justify-between gap-x-4">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">In view</h2>
             <p className="text-xs text-gray-500">
-              {visibleOrderMembers === null
-                ? <span className="inline-block h-2 w-32 animate-pulse rounded bg-gray-200" />
-                : visibleOrderMembers.length === 1
-                ? "1 order member in this area"
-                : `${new Intl.NumberFormat("en-GB").format(
+              {visibleOrderMembers === null ? (
+                <span className="inline-block h-2 w-32 animate-pulse rounded bg-gray-200" />
+              ) : filtered ? (
+                `${count(matchingCount, "result", "results")}, ${formatNumber(
                   visibleOrderMembers.length
-                )} order members in this area`}
+                )} in this area`
+              ) : (
+                `${count(
+                  visibleOrderMembers.length,
+                  "order member",
+                  "order members"
+                )} in this area`
+              )}
             </p>
           </div>
           {filterButton}
@@ -337,4 +347,12 @@ function VisibleOrderMembersList({
       )}
     </div>
   );
+}
+
+function formatNumber(n: number) {
+  return new Intl.NumberFormat("en-GB").format(n);
+}
+
+function count(n: number, singular: string, plural: string) {
+  return `${formatNumber(n)} ${n === 1 ? singular : plural}`;
 }
