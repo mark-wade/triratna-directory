@@ -7,6 +7,7 @@ import {
   useRouteError,
 } from "react-router";
 import { reportError } from "../../utilities/errorReporting";
+import { fetchData } from "../../utilities/fetchData";
 import { useCallback, useEffect, useState } from "react";
 import { DataResponse, DataSource, SortBy } from "../../utilities/types";
 import {
@@ -170,35 +171,6 @@ function RouterError() {
     reportError("Page crashed", error, { path: window.location.pathname });
   }, [error]);
   return <ErrorState statusCode={500} />;
-}
-
-// fetch rejects with a TypeError ("Load failed" in Safari) when the request doesn't get a response
-// at all, which on phones is often a brief drop in connection, so when there is no cache to fall
-// back on it is worth one more try before showing the error screen
-async function fetchData(jwt: string, retryOnNetworkError: boolean): Promise<DataResponse> {
-  let response: Response;
-  try {
-    response = await fetch(
-      (process.env.API_URL
-        ? process.env.API_URL
-        : "https://api.triratna.directory") + "/data",
-      {
-        headers: {
-          Authorization: `Bearer ${jwt}`,
-        },
-      }
-    );
-  } catch (error) {
-    if (retryOnNetworkError && error instanceof TypeError) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      return fetchData(jwt, false);
-    }
-    throw error;
-  }
-  if (response.status !== 200) {
-    throw new Error(`Bad response: ${response.status}`);
-  }
-  return response.json();
 }
 
 function AppMaitrijala() {
