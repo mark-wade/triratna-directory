@@ -221,7 +221,7 @@ const PRIVACY_NOTICE = [
   {
     term: "Where it is stored",
     description:
-      "Secure AWS servers in London (UK). Some administrative access is performed in Australia. Photos may be delivered via secure global servers (CloudFront) if required for performance. No other personal data is cached globally.",
+      "Secure AWS servers in London (UK). Some administrative access is performed in Australia. No personal data is cached globally.",
   },
   {
     term: "Your rights",

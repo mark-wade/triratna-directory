@@ -7,6 +7,7 @@ import {
   OrdinationLocation,
   TableRowData,
 } from "./types";
+import { photoUrl } from "./utilities";
 
 export function orderMemberToTableRow(
   name: string,
@@ -96,12 +97,7 @@ export function orderMemberToTableRow(
         )}
       </>
     ),
-    image: orderMember.image
-      ? (process.env.PHOTOS_BASE_URL ??
-          "https://triratna-directory-order-photos.s3.eu-west-2.amazonaws.com") +
-        "/" +
-        orderMember.image
-      : null,
+    image: photoUrl(orderMember.image) ?? null,
     date: lastOrdainedDate,
     badge: orderMember.status === "Active" ? null : orderMember.status,
     bubble: [disciplesPrivate, disciplesPublic].filter((n) => n > 0),

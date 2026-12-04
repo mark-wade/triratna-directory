@@ -21,7 +21,7 @@ export const orderMembers: Record<string, OrderMember> = {
     meaning: "Prince of the Dhamma",
     diedDate: undefined,
     resignedDate: undefined,
-    image: "dhammakumara.jpg",
+    image: "https://order-office-api.example/photos/dhammakumara.jpg",
   },
   maitreyabandhu: {
     name: "Maitreyabandhu",
@@ -35,7 +35,7 @@ export const orderMembers: Record<string, OrderMember> = {
     meaning: "Friendly brother",
     diedDate: undefined,
     resignedDate: undefined,
-    image: "maitreyabandhu.jpg",
+    image: "https://order-office-api.example/photos/maitreyabandhu.jpg",
   },
   srikirti: {
     name: "Śrīkīrtī",
@@ -49,7 +49,7 @@ export const orderMembers: Record<string, OrderMember> = {
     meaning: "Auspicious fame or reputation",
     diedDate: undefined,
     resignedDate: undefined,
-    image: "srikirti.jpg",
+    image: "https://order-office-api.example/photos/srikirti.jpg",
   },
 };
 
@@ -125,7 +125,7 @@ export const orderMembersWithOptedOut: Record<string, OrderMember> = {
     status: "Active",
     area: "UK&Ireland",
     sadhana: "Avalokiteshvara",
-    image: "testpreceptor.jpg",
+    image: "https://order-office-api.example/photos/testpreceptor.jpg",
     orderDirectoryConsent: true,
     events: [
       {
@@ -160,7 +160,7 @@ export const orderMembersWithOptedOut: Record<string, OrderMember> = {
     gender: "Female",
     status: "Active",
     area: "Oceania",
-    image: "testdisciple.jpg",
+    image: "https://order-office-api.example/photos/testdisciple.jpg",
     orderDirectoryConsent: true,
     events: [
       {

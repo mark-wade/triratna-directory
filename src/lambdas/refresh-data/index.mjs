@@ -6,21 +6,27 @@ export const handler = async (event) => {
   const augmentations = await readJsonFromS3("augmentations.json");
 
   const raw = await getDataFromMaitrijala();
+
+  // If the API stops giving out photo URLs (e.g. its PHOTO_URL_SECRET isn't set), every photo would
+  // silently disappear from the Directory. Failing keeps the previous data.json, photos included.
+  if (!raw.data.some((om) => om.photo)) {
+    throw new Error("The Order Office API returned no photo URLs, so data.json was not updated");
+  }
   const data = {
     orderMembers: augmentations,
     locations: await readJsonFromS3("locations.json")
   };
 
-  const omPhotos = await readJsonFromS3("photos.json");
-  
   for (const om of raw.data) {
     if (om.name === "NameWithheld") {
       continue;
     }
-    
-    // Get photo
-    om.image = omPhotos[om.id] ?? null;
-    
+
+    // The API gives a full URL that changes whenever the photo does, or null if the member has no
+    // photo or has opted out of the Directory
+    om.image = om.photo ?? null;
+    delete om.photo;
+
     // Dealias locations
     om.events = om.events.map(event => {
       if (event.privatePreceptor === "NameWithheld") {

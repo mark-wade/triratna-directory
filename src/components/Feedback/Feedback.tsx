@@ -14,6 +14,7 @@ import { submitFeedback } from "./Feedback.utils";
 import SidebarDialog from "../Drawer/Drawer";
 import { useCookies } from "react-cookie";
 import { toast } from "react-toastify";
+import { photoUrl } from "../../utilities/utilities";
 
 export default function Feedback({
   className,
@@ -193,12 +194,7 @@ export default function Feedback({
                             return {
                               key: k,
                               label: om.name,
-                              image: om.image
-                                ? (process.env.PHOTOS_BASE_URL ??
-                                    "https://triratna-directory-order-photos.s3.eu-west-2.amazonaws.com") +
-                                  "/" +
-                                  om.image
-                                : undefined,
+                              image: photoUrl(om.image),
                             };
                           })}
                         value={

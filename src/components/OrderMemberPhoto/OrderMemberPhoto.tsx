@@ -1,4 +1,5 @@
 import { OrderMember } from "../../utilities/types";
+import { photoUrl } from "../../utilities/utilities";
 
 export default function OrderMemberPhoto({
   name,
@@ -14,12 +15,7 @@ export default function OrderMemberPhoto({
   return orderMember.image ? (
     <img
       alt={orderMember.name}
-      src={
-        (process.env.PHOTOS_BASE_URL ??
-          "https://triratna-directory-order-photos.s3.eu-west-2.amazonaws.com") +
-        "/" +
-        orderMember.image
-      }
+      src={photoUrl(orderMember.image)}
       className={className + " flex-none bg-gray-50 object-cover"}
       loading="lazy"
     />

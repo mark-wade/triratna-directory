@@ -16,6 +16,7 @@ import {
   rowMatchesFilters,
   withFilterSearchParams,
 } from "../../utilities/filters";
+import { photoUrl } from "../../utilities/utilities";
 
 type OrderMemberWithGeoLocation = {
   id: string;
@@ -300,7 +301,7 @@ function VisibleOrderMembersList({
                     {orderMembers[om.id]?.image ? (
                       <img
                         alt={orderMembers[om.id]?.name}
-                        src={(process.env.PHOTOS_BASE_URL ?? "https://triratna-directory-order-photos.s3.eu-west-2.amazonaws.com") + "/" + orderMembers[om.id]?.image}
+                        src={photoUrl(orderMembers[om.id]?.image)}
                         className="size-12 flex-none rounded-md bg-gray-50 object-cover"
                         loading="lazy"
                       />

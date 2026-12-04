@@ -27,6 +27,7 @@ import {
 import { ProfileContactDetails } from "../ProfileContactDetails/ProfileContactDetails";
 import UpdateContactDetails from "../UpdateContactDetails/UpdateContactDetails";
 import { normaliseSadhanaName } from "../../utilities/sadhanas";
+import { photoUrl } from "../../utilities/utilities";
 
 export default function Profile({ name }: { name: string }) {
   const { source, authenticatedUser, orderMembers, locations } = useContext(DataContext);
@@ -555,14 +556,7 @@ export default function Profile({ name }: { name: string }) {
         <Header
           title={om.name}
           subtitle={om.pronouns}
-          image={
-            om.image
-              ? (process.env.PHOTOS_BASE_URL ??
-                  "https://triratna-directory-order-photos.s3.eu-west-2.amazonaws.com") +
-                "/" +
-                om.image
-              : undefined
-          }
+          image={photoUrl(om.image)}
           imageFallback="No photo on file."
         >
           {om.meaning ? (
