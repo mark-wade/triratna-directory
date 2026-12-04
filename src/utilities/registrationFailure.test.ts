@@ -1,4 +1,21 @@
-import { isBrowserFailure, registrationDetails } from "./registrationFailure";
+import {
+  isBrowserFailure,
+  registrationDetails,
+  shouldReportFailure,
+} from "./registrationFailure";
+
+function setHomeScreen(homeScreen: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      matches: homeScreen && query === "(display-mode: standalone)",
+    }),
+  });
+}
+
+afterEach(() => {
+  delete (window as { matchMedia?: unknown }).matchMedia;
+});
 
 test.each([
   new TypeError("Script https://triratna.directory/service-worker.js load failed"),
@@ -52,4 +69,24 @@ test("describes a device with no registration", async () => {
     controlled: false,
     registration: null,
   });
+});
+
+const loadFailed = new TypeError(
+  "Script https://triratna.directory/service-worker.js load failed"
+);
+
+test("reports a failure in a home screen app", () => {
+  setHomeScreen(true);
+  expect(shouldReportFailure(loadFailed)).toBe(true);
+});
+
+// As reported to Sentry (TRIRATNA-DIRECTORY-A), from apps that can't run service workers
+test("doesn't report a failure outside a home screen app", () => {
+  setHomeScreen(false);
+  expect(shouldReportFailure(loadFailed)).toBe(false);
+});
+
+test("doesn't report a replaced register even in a home screen app", () => {
+  setHomeScreen(true);
+  expect(shouldReportFailure(new Error("Rejected"))).toBe(false);
 });
