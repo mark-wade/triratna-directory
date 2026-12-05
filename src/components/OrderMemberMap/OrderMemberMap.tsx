@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import GoogleMap from "../Map/Map";
 import MapMarker from "../MapMarker/MapMarker";
 import "./OrderMemberMap.css";
@@ -17,6 +17,7 @@ import {
   withFilterSearchParams,
 } from "../../utilities/filters";
 import { photoUrl } from "../../utilities/utilities";
+import { OrderMember } from "../../utilities/types";
 
 type OrderMemberWithGeoLocation = {
   id: string;
@@ -24,7 +25,7 @@ type OrderMemberWithGeoLocation = {
 }
 
 export default function OrderMemberMap() {
-  const { orderMembers, orderMemberRows } = useContext(DataContext);
+  const { authenticatedUser, orderMembers, orderMemberRows } = useContext(DataContext);
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const [orderMembersCurrentlyVisibleOnMap, setOrderMembersCurrentlyVisibleOnMap] = useState<OrderMemberWithGeoLocation[] | null>(null);
@@ -80,6 +81,14 @@ export default function OrderMemberMap() {
   const zoom = parseFloat(searchParams.get("zoom") ?? "");
   const defaultCenter = isNaN(lat) || isNaN(lng) ? lastView?.center : { lat, lng };
   const defaultZoom = isNaN(zoom) ? lastView?.zoom : zoom;
+  // The map records its view in the URL as soon as it settles, so whether it was opened without
+  // a view has to be remembered from the first render
+  const [openedWithoutView] = useState(defaultCenter === undefined);
+  const dataLoaded = Object.keys(orderMembers).length > 0;
+  const homeLocation = useMemo(
+    () => ownLocation(orderMembers, authenticatedUser),
+    [orderMembers, authenticatedUser]
+  );
 
   // Moving the map updates the URL, which renders this page again, so the markers are kept
   // the same between renders. Otherwise React renders every marker again each time the map
@@ -161,6 +170,9 @@ export default function OrderMemberMap() {
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
         <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom} onIdle={recordView}>
           <>
+            {openedWithoutView && dataLoaded && (
+              <StartingView homeLocation={homeLocation} orderMembers={orderMembersToShowOnMap} />
+            )}
             <MapViewportListener
               orderMembers={orderMembersToShowOnMap}
               onVisibleChange={setOrderMembersCurrentlyVisibleOnMap}
@@ -182,6 +194,91 @@ function round(value: number, decimalPlaces: number) {
 }
 
 const MARKER_FOCUS_ZOOM = 14;
+// Far enough out to see the order members in the wider region around them
+const STARTING_ZOOM = 7;
+
+// Where the signed-in order member lives, if they have a geocoded home address. They're matched
+// by email, the same way their own profile offers to update their contact details.
+function ownLocation(
+  orderMembers: Record<string, OrderMember>,
+  authenticatedUser: string | undefined
+): google.maps.LatLngLiteral | undefined {
+  if (!authenticatedUser) return undefined;
+  const email = authenticatedUser.toLowerCase();
+  const own = Object.values(orderMembers).find((om) =>
+    [om.contact?.personalEmail, om.contact?.workEmail].some(
+      (e) => e && e.toLowerCase() === email
+    )
+  );
+  return own?.location ?? undefined;
+}
+
+// Chooses where the map opens when it isn't given a view: the order member's own home, so they can
+// see who lives near them (and notice if their address is out of date). Without a home address it
+// shows every order member, then moves to the device's location if they allow it and haven't
+// already moved the map.
+function StartingView({
+  homeLocation,
+  orderMembers,
+}: {
+  homeLocation: google.maps.LatLngLiteral | undefined;
+  orderMembers: OrderMemberWithGeoLocation[];
+}) {
+  const map = useMap();
+  // Only the view when the map first opens is chosen, so later changes to the filters don't move it
+  const initial = useRef({ homeLocation, orderMembers });
+
+  useEffect(() => {
+    if (!map) return;
+    const { homeLocation, orderMembers } = initial.current;
+
+    if (homeLocation) {
+      map.setCenter(homeLocation);
+      map.setZoom(STARTING_ZOOM);
+      return;
+    }
+
+    if (orderMembers.length > 0) {
+      const bounds = new google.maps.LatLngBounds();
+      orderMembers.forEach((om) => bounds.extend(om.location));
+      map.fitBounds(bounds);
+    }
+
+    if (!navigator.geolocation) return;
+    // Only move if the map is still where it was put, so it doesn't jump away from where they've
+    // already gone by the time the location arrives
+    let settledView: { center?: google.maps.LatLng; zoom?: number } | undefined;
+    const idleListener = google.maps.event.addListenerOnce(map, "idle", () => {
+      settledView = { center: map.getCenter(), zoom: map.getZoom() };
+    });
+    let cancelled = false;
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (cancelled || !settledView) return;
+        const center = map.getCenter();
+        const unmoved =
+          center !== undefined &&
+          settledView.center !== undefined &&
+          center.equals(settledView.center) &&
+          map.getZoom() === settledView.zoom;
+        if (unmoved) {
+          map.setCenter({ lat: position.coords.latitude, lng: position.coords.longitude });
+          map.setZoom(STARTING_ZOOM);
+        }
+      },
+      () => {
+        // Declined or unavailable, so stay showing everyone
+      },
+      { maximumAge: 10 * 60 * 1000, timeout: 15 * 1000 }
+    );
+    return () => {
+      cancelled = true;
+      idleListener.remove();
+    };
+  }, [map]);
+
+  return null;
+}
 
 function ZoomableMapMarker({
   id,
