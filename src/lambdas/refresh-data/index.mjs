@@ -73,16 +73,26 @@ export const handler = async (event) => {
     }
   }
 
-  // Geocode where each order member lives, to the town rather than their exact address
+  // Geocode where each order member lives, to the town rather than their exact address. Where
+  // Google knows the neighbourhood their postcode is in, they're placed there instead, so that big
+  // cities don't show as one huge cluster in the middle.
   const geocodes = await readJsonFromS3("geocodes.json", {});
-  const places = Object.values(data.orderMembers).map(getPlace);
-  await geocodePlaces([...new Set(places.filter(Boolean))], geocodes);
-  for (const orderMember of Object.values(data.orderMembers)) {
+  const areas = await readJsonFromS3("areas.json", {});
+  const orderMembers = Object.values(data.orderMembers);
+  await geocodePlaces([...new Set(orderMembers.map(getPlace).filter(Boolean))], geocodes);
+  await geocodeAreas([...new Set(orderMembers.map(getAreaQuery).filter(Boolean))], areas);
+  for (const orderMember of orderMembers) {
     const place = getPlace(orderMember);
-    orderMember.location = place ? geocodes[place] ?? null : null;
+    const areaQuery = getAreaQuery(orderMember);
+    orderMember.location = chooseLocation(
+      place ? geocodes[place] ?? null : null,
+      areaQuery ? areas[areaQuery] ?? null : null,
+      isLondon(orderMember)
+    );
   }
 
   await writeJsonToS3("geocodes.json", geocodes);
+  await writeJsonToS3("areas.json", areas);
   await writeJsonToS3("data.json", data);
 
   return;
@@ -99,31 +109,115 @@ export function getPlace(orderMember) {
     .join(", ");
 }
 
+// The postcode with the town, so the neighbourhood can be looked up without sending Google the
+// member's street address
+export function getAreaQuery(orderMember) {
+  const place = getPlace(orderMember);
+  const postcode = orderMember.contact?.address?.postcode?.trim().toUpperCase().replace(/\s+/g, " ");
+  return place && postcode ? `${postcode}, ${place}` : null;
+}
+
+// London is so big that members there without a neighbourhood go to their borough instead. Outside
+// London the equivalent is the whole council district, which would pull people out of their
+// villages and into the nearest town, so elsewhere they stay at the town.
+export function isLondon(orderMember) {
+  return orderMember.contact?.address?.city?.trim().toLowerCase() === "london";
+}
+
+// A postcode that doesn't belong to the town someone gave (a typo, or an old address half updated)
+// could put them anywhere, so an area further than this from their town is ignored
+const MAX_AREA_DISTANCE_KM = 50;
+
+export function chooseLocation(town, area, london) {
+  if (!town) {
+    return null;
+  }
+  const candidate = area?.neighbourhood ?? (london ? area?.borough : null);
+  if (!candidate || distanceKm(town, candidate) > MAX_AREA_DISTANCE_KM) {
+    return town;
+  }
+  return { lat: candidate.lat, lng: candidate.lng };
+}
+
+function distanceKm(a, b) {
+  const toRadians = (degrees) => degrees * Math.PI / 180;
+  const dLat = toRadians(b.lat - a.lat);
+  const dLng = toRadians(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
 // Looks up any places not already in the cache, adding them to it. Places Google can't find are
 // cached as null so they aren't looked up every time, but other failures are retried next run
-async function geocodePlaces(places, geocodes) {
-  const uncached = places.filter((place) => !geocodes.hasOwnProperty(place));
+export async function geocodePlaces(places, geocodes) {
+  await lookUpUncached(places, geocodes, async (place) => {
+    const response = await callGeocodingApi({ address: place });
+    return response.status === "OK" ? response.results[0].geometry.location : null;
+  });
+}
+
+// Finds the neighbourhood (and in London, the borough) each postcode is in, caching them the same
+// way as places. The postcode is geocoded first, then that point is reverse geocoded, because
+// Google only names the neighbourhood when going from a point to an address.
+export async function geocodeAreas(areaQueries, areas) {
+  await lookUpUncached(areaQueries, areas, async (areaQuery) => {
+    const postcode = await callGeocodingApi({ address: areaQuery });
+    // Google falls back to the town for postcodes it doesn't recognise, and the town's neighbourhood
+    // would be the one in the middle, which is the cluster this is trying to break up
+    if (postcode.status !== "OK" || !postcode.results[0].types.includes("postal_code")) {
+      return null;
+    }
+    const { lat, lng } = postcode.results[0].geometry.location;
+    const response = await callGeocodingApi({
+      latlng: `${lat},${lng}`,
+      result_type: "neighborhood|sublocality|administrative_area_level_3",
+    });
+    const results = response.status === "OK" ? response.results : [];
+    const neighbourhood = results.find((result) =>
+      result.types.includes("neighborhood") || result.types.includes("sublocality")
+    );
+    const borough = results.find((result) =>
+      result.types.includes("administrative_area_level_3") &&
+      result.address_components.some((component) => component.long_name === "Greater London")
+    );
+    return {
+      neighbourhood: neighbourhood ? toArea(neighbourhood) : null,
+      borough: borough ? toArea(borough) : null,
+    };
+  });
+}
+
+function toArea(result) {
+  return { name: result.address_components[0].long_name, ...result.geometry.location };
+}
+
+// Calls lookUp for each key that isn't in the cache yet, 10 at a time, caching what it returns
+async function lookUpUncached(keys, cache, lookUp) {
+  const uncached = keys.filter((key) => !cache.hasOwnProperty(key));
   for (let i = 0; i < uncached.length; i += 10) {
-    await Promise.all(uncached.slice(i, i + 10).map(async (place) => {
+    await Promise.all(uncached.slice(i, i + 10).map(async (key) => {
       try {
-        const url = "https://maps.googleapis.com/maps/api/geocode/json?" + new URLSearchParams({
-          address: place,
-          key: process.env.GOOGLE_MAPS_SERVER_SIDE_KEY,
-        });
-        const response = await (await fetch(url)).json();
-        if (response.status === "OK") {
-          const { lat, lng } = response.results[0].geometry.location;
-          geocodes[place] = { lat, lng };
-        } else if (response.status === "ZERO_RESULTS") {
-          geocodes[place] = null;
-        } else {
-          console.error(`Failed to geocode "${place}": ${response.status} ${response.error_message ?? ""}`);
-        }
+        cache[key] = await lookUp(key);
       } catch (error) {
-        console.error(`Failed to geocode "${place}"`, error);
+        console.error(`Failed to geocode "${key}"`, error);
       }
     }));
   }
+}
+
+// Resolves with the response when it's OK or there are no results, and throws for anything else so
+// the lookup is retried next run
+async function callGeocodingApi(params) {
+  const url = "https://maps.googleapis.com/maps/api/geocode/json?" + new URLSearchParams({
+    ...params,
+    key: process.env.GOOGLE_MAPS_SERVER_SIDE_KEY,
+  });
+  const response = await (await fetch(url)).json();
+  if (response.status !== "OK" && response.status !== "ZERO_RESULTS") {
+    throw new Error(`${response.status} ${response.error_message ?? ""}`);
+  }
+  return response;
 }
 
 export function redactOrderMember(orderMember) {
