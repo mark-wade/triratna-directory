@@ -132,7 +132,6 @@ export default function OrderMemberMap() {
     [setSearchParams, locationState]
   );
 
-  // TODO: Maybe mapId should be an environment variable?
   return (
     <div className="order-member-map flex flex-col split:flex-row">
       <aside className="order-2 min-h-0 w-full flex-1 overflow-auto border-t border-gray-200 bg-white split:order-1 split:w-80 lg:w-md split:flex-none split:border-t-0 split:border-r">
@@ -168,7 +167,7 @@ export default function OrderMemberMap() {
         />
       </aside>
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
-        <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom} onIdle={recordView}>
+        <GoogleMap mapId={MAP_ID} clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom} onIdle={recordView}>
           <>
             {openedWithoutView && dataLoaded && (
               <StartingView homeLocation={homeLocation} orderMembers={orderMembersToShowOnMap} />
@@ -192,6 +191,10 @@ function round(value: number, decimalPlaces: number) {
   const factor = 10 ** decimalPlaces;
   return Math.round(value * factor) / factor;
 }
+
+// The live map's style. A map ID only works with an API key from the same Google Cloud project, so
+// local development with another key sets GOOGLE_MAPS_MAP_ID (DEMO_MAP_ID works with any key).
+const MAP_ID = process.env.GOOGLE_MAPS_MAP_ID || "3dbc5b45af95583965fa232e";
 
 const MARKER_FOCUS_ZOOM = 14;
 // Far enough out to see the order members in the wider region around them
