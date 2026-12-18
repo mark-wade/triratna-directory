@@ -12,18 +12,20 @@ export default function OrderMemberPhoto({
   className?: string;
   color?: number;
 }) {
+  // className is optional, so only add it when it's given
+  const extraClasses = className ? className + " " : "";
   return orderMember.image ? (
     <img
       alt={orderMember.name}
       src={photoUrl(orderMember.image)}
-      className={className + " flex-none bg-gray-50 object-cover"}
+      className={extraClasses + "flex-none bg-gray-50 object-cover"}
       loading="lazy"
     />
   ) : (
     <span
       className={
-        className +
-        " inline-flex items-center justify-center " +
+        extraClasses +
+        "inline-flex items-center justify-center " +
         (color !== undefined ? getColor(color) : "bg-gray-500")
       }
     >

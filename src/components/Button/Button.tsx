@@ -15,16 +15,17 @@ export default function Button({
   onClick?: () => void;
   children: React.ReactNode;
 }) {
+  let classes = "";
   switch (buttonStyle) {
     case "primary":
-      className +=
+      classes +=
         " text-white" +
         (state === "active" || state === undefined
           ? " bg-indigo-600 hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
           : " bg-indigo-300");
       break;
     case "secondary":
-      className +=
+      classes +=
         " bg-white ring-1 ring-gray-300 ring-inset" +
         (state === "active" || state === undefined
           ? " text-gray-900 hover:ring-gray-400"
@@ -33,16 +34,18 @@ export default function Button({
   }
 
   if (state !== "active" && state !== undefined) {
-    className += " cursor-not-allowed";
+    classes += " cursor-not-allowed";
   } else {
-    className += " cursor-pointer";
+    classes += " cursor-pointer";
   }
 
   return (
     <button
       type={type ? type : "button"}
+      // className is optional, so only add it when it's given
       className={
-        className + " rounded-md text-sm font-semibold shadow-xs inline-flex"
+        (className ? className + " " : "") +
+        (classes + " rounded-md text-sm font-semibold shadow-xs inline-flex").trim()
       }
       disabled={state !== "active" && state !== undefined}
       onClick={onClick}
