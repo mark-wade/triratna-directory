@@ -3,7 +3,9 @@ import GoogleMap from "../Map/Map";
 import MapMarker from "../MapMarker/MapMarker";
 import "./OrderMemberMap.css";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { useMap } from "@vis.gl/react-google-maps";
+import { ControlPosition, MapControl, useMap } from "@vis.gl/react-google-maps";
+import MapLegend from "../MapLegend/MapLegend";
+import OrderMemberDot from "../OrderMemberDot/OrderMemberDot";
 import { DataContext } from "../DataContext/DataContext";
 import SkeletonTable from "../SkeletonTable/SkeletonTable";
 import FiltersDialog from "../FiltersDialog/FiltersDialog";
@@ -97,7 +99,7 @@ export default function OrderMemberMap() {
     () =>
       orderMembersToShowOnMap.map((om) => (
         <ZoomableMapMarker key={om.id} id={om.id} position={om.location}>
-          <div className="h-6 w-6 leading-6 rounded-full bg-gray-600 text-center text-white" />
+          <OrderMemberDot />
         </ZoomableMapMarker>
       )),
     [orderMembersToShowOnMap]
@@ -178,6 +180,9 @@ export default function OrderMemberMap() {
               onVisibleChange={setOrderMembersCurrentlyVisibleOnMap}
             />
             {markers}
+            <MapControl position={ControlPosition.LEFT_BOTTOM}>
+              <MapLegend />
+            </MapControl>
           </>
         </GoogleMap>
       </div>
