@@ -27,7 +27,6 @@ import {
 import { ProfileContactDetails } from "../ProfileContactDetails/ProfileContactDetails";
 import UpdateContactDetails from "../UpdateContactDetails/UpdateContactDetails";
 import { normaliseSadhanaName } from "../../utilities/sadhanas";
-import { photoUrl } from "../../utilities/utilities";
 
 export default function Profile({ name }: { name: string }) {
   const { source, authenticatedUser, orderMembers, locations } = useContext(DataContext);
@@ -556,7 +555,7 @@ export default function Profile({ name }: { name: string }) {
         <Header
           title={om.name}
           subtitle={om.pronouns}
-          image={photoUrl(om.image)}
+          image={om.image ?? undefined}
           imageFallback="No photo on file."
         >
           {om.meaning ? (

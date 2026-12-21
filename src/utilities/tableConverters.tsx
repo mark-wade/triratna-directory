@@ -7,7 +7,6 @@ import {
   OrdinationLocation,
   TableRowData,
 } from "./types";
-import { photoUrl } from "./utilities";
 
 export function orderMemberToTableRow(
   name: string,
@@ -97,7 +96,7 @@ export function orderMemberToTableRow(
         )}
       </>
     ),
-    image: photoUrl(orderMember.image) ?? null,
+    image: orderMember.image,
     date: lastOrdainedDate,
     badge: orderMember.status === "Active" ? null : orderMember.status,
     bubble: [disciplesPrivate, disciplesPublic].filter((n) => n > 0),

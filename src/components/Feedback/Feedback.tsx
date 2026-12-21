@@ -14,7 +14,6 @@ import { submitFeedback } from "./Feedback.utils";
 import SidebarDialog from "../Drawer/Drawer";
 import { useCookies } from "react-cookie";
 import { toast } from "react-toastify";
-import { photoUrl } from "../../utilities/utilities";
 
 export default function Feedback({
   className,
@@ -194,7 +193,7 @@ export default function Feedback({
                             return {
                               key: k,
                               label: om.name,
-                              image: photoUrl(om.image),
+                              image: om.image ?? undefined,
                             };
                           })}
                         value={

@@ -16,7 +16,6 @@ import {
   rowMatchesFilters,
   withFilterSearchParams,
 } from "../../utilities/filters";
-import { photoUrl } from "../../utilities/utilities";
 import { OrderMember } from "../../utilities/types";
 
 type OrderMemberWithGeoLocation = {
@@ -398,7 +397,7 @@ function VisibleOrderMembersList({
                     {orderMembers[om.id]?.image ? (
                       <img
                         alt={orderMembers[om.id]?.name}
-                        src={photoUrl(orderMembers[om.id]?.image)}
+                        src={orderMembers[om.id]?.image ?? undefined}
                         className="size-12 flex-none rounded-md bg-gray-50 object-cover"
                         loading="lazy"
                       />

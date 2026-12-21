@@ -1,5 +1,4 @@
 import { OrderMember } from "../../utilities/types";
-import { photoUrl } from "../../utilities/utilities";
 
 export default function OrderMemberPhoto({
   name,
@@ -15,7 +14,7 @@ export default function OrderMemberPhoto({
   return orderMember.image ? (
     <img
       alt={orderMember.name}
-      src={photoUrl(orderMember.image)}
+      src={orderMember.image}
       className={className + " flex-none bg-gray-50 object-cover"}
       loading="lazy"
     />
