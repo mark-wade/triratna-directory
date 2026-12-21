@@ -14,6 +14,14 @@ npm install
 
 ### Run
 
+The maps need a Google Maps API key. Copy `.env.example` to `.env` (git ignores `.env`, so your key stays on your machine) and fill in `GOOGLE_MAPS_API_KEY`:
+
+```
+cp .env.example .env
+```
+
+Use your own key or a separate development key, never the live site's, and don't add localhost to the live site's key. Restrict your key to the Maps JavaScript API and the Geocoding API under "API restrictions", and to `http://localhost:1234/*` under "Website restrictions". The live map's style only works with a key from the live site's Google Cloud project, so with a key from any other project, uncomment `GOOGLE_MAPS_MAP_ID=DEMO_MAP_ID` in `.env`, which shows Google's standard style. Parcel also reads `.env` when building the site, so build the live site with the live key and without the demo map ID, not from your development `.env`.
+
 To start, run:
 
 ```
@@ -32,7 +40,7 @@ To run the lambdas locally:
 
 1. Run `aws login` (see the Scripts Setup instructions below)
 2. Run `npm run api`. This starts a local API at http://localhost:3001 which runs the lambdas in `src/lambdas` using the environment variables of the deployed functions. Changes to a lambda take effect on the next request, without needing a restart.
-3. Add `API_URL=http://localhost:3001` to `.env` and restart `npm start`
+3. Set `API_URL=http://localhost:3001` in `.env` (it is in `.env.example`, commented out) and restart `npm start`
 
 Requests for routes that don't have a lambda in this repo are passed through to the live API. The scheduled refresh can be triggered by hand with `curl -X POST http://localhost:3001/refresh-data`.
 
