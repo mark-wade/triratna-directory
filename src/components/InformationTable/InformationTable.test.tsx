@@ -13,3 +13,21 @@ test("shows the provided children", async () => {
 
   expect(asFragment()).toMatchSnapshot();
 });
+
+test("doesn't add a class when none is given", () => {
+  const { container } = render(
+    <InformationTable>
+      <p>Hello, world!</p>
+    </InformationTable>
+  );
+  expect(container.firstChild).not.toHaveClass("undefined");
+});
+
+test("adds the given class to its own classes", () => {
+  const { container } = render(
+    <InformationTable className="mb-4">
+      <p>Hello, world!</p>
+    </InformationTable>
+  );
+  expect(container.firstChild).toHaveClass("mb-4", "overflow-hidden");
+});
