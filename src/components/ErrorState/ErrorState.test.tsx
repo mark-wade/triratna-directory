@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import ErrorState from "./ErrorState";
+import userEvent from "@testing-library/user-event";
+import ErrorState, { ConnectionErrorState } from "./ErrorState";
 
 test.each([
   [404, "Not Found", "Sorry, we couldn’t find the page you’re looking for."],
@@ -34,3 +35,12 @@ test.each([
     expect(asFragment()).toMatchSnapshot();
   }
 );
+
+test("offers to try again when the connection failed", async () => {
+  const onRetry = jest.fn();
+  render(<ConnectionErrorState onRetry={onRetry} />);
+
+  expect(screen.getByRole("heading")).toHaveTextContent("Couldn’t connect");
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});

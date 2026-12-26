@@ -7,7 +7,7 @@ import {
   useRouteError,
 } from "react-router";
 import { reportError } from "../../utilities/errorReporting";
-import { fetchData } from "../../utilities/fetchData";
+import { fetchData, isNetworkError } from "../../utilities/fetchData";
 import { useCallback, useEffect, useState } from "react";
 import { DataResponse, DataSource, SortBy } from "../../utilities/types";
 import {
@@ -16,7 +16,7 @@ import {
   updateCachedOrderMemberContact,
   writeCachedData,
 } from "../../utilities/dataCache";
-import ErrorState from "../ErrorState/ErrorState";
+import ErrorState, { ConnectionErrorState } from "../ErrorState/ErrorState";
 import OrderMemberTable from "../OrderMemberTable/OrderMemberTable";
 import MasterDetailTable from "../MasterDetailTable/MasterDetailTable";
 import { DataContext, DataContextValue } from "../DataContext/DataContext";
@@ -176,7 +176,7 @@ function RouterError() {
 function AppMaitrijala() {
   const [cookies] = useCookies(["jwt"]);
   const [data, setData] = useState<DataResponse>();
-  const [error, setError] = useState<number>();
+  const [error, setError] = useState<"connection" | "server">();
 
   const refreshData = useCallback(async () => {
     const cached = await readCachedData();
@@ -194,6 +194,7 @@ function AppMaitrijala() {
     try {
       const json = await fetchData(cookies.jwt, cached === undefined);
       setData(json);
+      setError(undefined);
       writeCachedData(json);
     } catch (error) {
       // With cached data the user still sees the directory, just slightly stale, so only the
@@ -203,7 +204,7 @@ function AppMaitrijala() {
           hasJwt: cookies.jwt !== undefined,
           online: navigator.onLine,
         });
-        setError(500);
+        setError(isNetworkError(error) ? "connection" : "server");
       }
     }
   }, [cookies.jwt]);
@@ -225,9 +226,18 @@ function AppMaitrijala() {
       }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
+    window.addEventListener("online", refreshData);
+    return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", refreshData);
+    };
   }, [refreshData]);
+
+  function handleRetry() {
+    // Back to the loading skeleton, so that it's clear something is happening
+    setError(undefined);
+    refreshData();
+  }
 
   // We calculate the rows here rather than in <OrderMemberTable /> because it's expensive and otherwise
   // there will be a lag every time you switch to that tab
@@ -254,9 +264,17 @@ function AppMaitrijala() {
       : [],
   };
 
-  return error ? (
-    <ErrorState statusCode={error} />
-  ) : (
+  // Attempts to load the data can overlap (e.g. the connection returns during one), so one that
+  // fails late must not hide data that another has already loaded
+  if (error && !data) {
+    return error === "connection" ? (
+      <ConnectionErrorState onRetry={handleRetry} />
+    ) : (
+      <ErrorState statusCode={500} />
+    );
+  }
+
+  return (
     <>
       {data ? (
         <DataContext value={dataContext}>

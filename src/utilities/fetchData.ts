@@ -27,10 +27,15 @@ export async function fetchData(
     }
     return await response.json();
   } catch (error) {
-    if (retryOnNetworkError && error instanceof TypeError) {
+    if (retryOnNetworkError && isNetworkError(error)) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       return fetchData(jwt, false);
     }
     throw error;
   }
+}
+
+// Whether the connection failed, as opposed to the server responding with an error
+export function isNetworkError(error: unknown) {
+  return error instanceof TypeError;
 }
