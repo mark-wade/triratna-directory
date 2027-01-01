@@ -1,10 +1,12 @@
-import { APIProvider, Map, Marker, useMapsLibrary } from '@vis.gl/react-google-maps';
+import { Map, Marker, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { CountryCode, parsePhoneNumberWithError } from "libphonenumber-js";
 import { formatAddress } from 'localized-address-format';
 import { Address, OrderMember } from "../../utilities/types";
 import { InformationTableRow } from "../InformationTableRow/InformationTableRow";
 import { InformationTable } from "../InformationTable/InformationTable";
 import { useEffect, useState } from 'react';
+import MapsProvider from "../MapsProvider/MapsProvider";
+import { useMapsRefusal } from "../../utilities/mapsRefusal";
 import { countryToCountryCode } from '../../utilities/geolocation';
 import { Link, useLocation } from 'react-router';
 
@@ -43,9 +45,9 @@ export function ProfileContactDetails({ om }: { om: OrderMember }) {
         )}
         {om.contact.address && (
           <InformationTableRow label="Address">
-            <APIProvider apiKey={process.env.GOOGLE_MAPS_API_KEY ?? ''}>
+            <MapsProvider fallback={<AddressWithoutMap address={om.contact.address} />}>
               <AddressDisplay address={om.contact.address} om={om} />
-            </APIProvider>
+            </MapsProvider>
           </InformationTableRow>
         )}
       </InformationTable>
@@ -69,12 +71,7 @@ function PhoneNumberDisplay({ phoneNumber, country }: { phoneNumber: string, cou
   };
 }
 
-const PROFILE_TO_MAP_ZOOM = 12;
-
-function AddressDisplay({ address, om }: { address: Address, om: OrderMember }) {
-  const location = useLocation();
-  const previousNavs = location.state ?? [];
-
+function addressToString(address: Address) {
   const formattedAddress = formatAddress({
     postalCountry: address.country ? countryToCountryCode(address.country) : undefined,
     administrativeArea: address.state ?? undefined,
@@ -85,7 +82,30 @@ function AddressDisplay({ address, om }: { address: Address, om: OrderMember }) 
   if (address.country) {
     formattedAddress.push(address.country);
   }
-  const addressString = formattedAddress.join('\n');
+  return formattedAddress.join('\n');
+}
+
+// For when Google refuses to show a map, as the address itself is still useful
+function AddressWithoutMap({ address }: { address: Address }) {
+  const mapsRefusal = useMapsRefusal();
+
+  return (
+    <>
+      <div style={{ whiteSpace: "pre-wrap" }}>{addressToString(address)}</div>
+      {mapsRefusal === "unavailable" && (
+        <p className="pt-3 text-gray-500">Map unavailable</p>
+      )}
+    </>
+  );
+}
+
+const PROFILE_TO_MAP_ZOOM = 12;
+
+function AddressDisplay({ address, om }: { address: Address, om: OrderMember }) {
+  const location = useLocation();
+  const previousNavs = location.state ?? [];
+
+  const addressString = addressToString(address);
 
   const [coordinates, setCoordinates] = useState<google.maps.LatLngLiteral | undefined>(undefined);
   const geocodingLibrary = useMapsLibrary('geocoding');

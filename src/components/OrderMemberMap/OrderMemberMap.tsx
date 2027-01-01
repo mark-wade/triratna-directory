@@ -16,6 +16,7 @@ import {
   rowMatchesFilters,
   withFilterSearchParams,
 } from "../../utilities/filters";
+import { useMapsRefusal } from "../../utilities/mapsRefusal";
 import { OrderMember } from "../../utilities/types";
 
 type OrderMemberWithGeoLocation = {
@@ -29,6 +30,7 @@ export default function OrderMemberMap() {
   const location = useLocation();
   const [orderMembersCurrentlyVisibleOnMap, setOrderMembersCurrentlyVisibleOnMap] = useState<OrderMemberWithGeoLocation[] | null>(null);
   const [filtersDialogOpen, setFiltersDialogOpen] = useState(false);
+  const mapsRefusal = useMapsRefusal();
 
   // The same filters as the Order list, except status because only active order members are on the map
   const filters = useMemo(
@@ -134,38 +136,41 @@ export default function OrderMemberMap() {
   // TODO: Maybe mapId should be an environment variable?
   return (
     <div className="order-member-map flex flex-col split:flex-row">
-      <aside className="order-2 min-h-0 w-full flex-1 overflow-auto border-t border-gray-200 bg-white split:order-1 split:w-80 lg:w-md split:flex-none split:border-t-0 split:border-r">
-        <VisibleOrderMembersList
-          visibleOrderMembers={orderMembersCurrentlyVisibleOnMap}
-          filtered={activeFilters.length > 0}
-          filterButton={
-            <button
-              type="button"
-              onClick={() => setFiltersDialogOpen(true)}
-              className="-m-2 p-2 text-gray-400 hover:text-gray-500 cursor-pointer"
-            >
-              <span className="sr-only">Filters</span>
-              <AdjustmentsHorizontalIcon aria-hidden="true" className="size-6" />
-            </button>
-          }
-          activeFiltersBar={
-            activeFilters.length > 0 && (
-              <ActiveFiltersBar
-                activeFilters={activeFilters}
-                filterValues={filterValues}
-                setFilterValues={setFilterValues}
-              />
-            )
-          }
-        />
-        <FiltersDialog
-          open={filtersDialogOpen}
-          setOpen={setFiltersDialogOpen}
-          filters={filters}
-          filterValues={filterValues}
-          setFilterValues={setFilterValues}
-        />
-      </aside>
+      {/* Without a map nobody is "in view", so the list would never finish loading */}
+      {mapsRefusal !== "unavailable" && (
+        <aside className="order-2 min-h-0 w-full flex-1 overflow-auto border-t border-gray-200 bg-white split:order-1 split:w-80 lg:w-md split:flex-none split:border-t-0 split:border-r">
+          <VisibleOrderMembersList
+            visibleOrderMembers={orderMembersCurrentlyVisibleOnMap}
+            filtered={activeFilters.length > 0}
+            filterButton={
+              <button
+                type="button"
+                onClick={() => setFiltersDialogOpen(true)}
+                className="-m-2 p-2 text-gray-400 hover:text-gray-500 cursor-pointer"
+              >
+                <span className="sr-only">Filters</span>
+                <AdjustmentsHorizontalIcon aria-hidden="true" className="size-6" />
+              </button>
+            }
+            activeFiltersBar={
+              activeFilters.length > 0 && (
+                <ActiveFiltersBar
+                  activeFilters={activeFilters}
+                  filterValues={filterValues}
+                  setFilterValues={setFilterValues}
+                />
+              )
+            }
+          />
+          <FiltersDialog
+            open={filtersDialogOpen}
+            setOpen={setFiltersDialogOpen}
+            filters={filters}
+            filterValues={filterValues}
+            setFilterValues={setFilterValues}
+          />
+        </aside>
+      )}
       <div className="order-1 min-h-0 min-w-0 flex-1 split:order-2">
         <GoogleMap mapId="3dbc5b45af95583965fa232e" clusterMarkers={true} defaultCenter={defaultCenter} defaultZoom={defaultZoom} onIdle={recordView}>
           <>

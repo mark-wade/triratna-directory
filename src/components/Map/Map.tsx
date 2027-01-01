@@ -1,7 +1,8 @@
 import { Map as GoogleMap, useMap } from "@vis.gl/react-google-maps";
-import { APIProvider } from "@vis.gl/react-google-maps";
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { MapContext } from "./MapContext";
+import MapsProvider from "../MapsProvider/MapsProvider";
+import MapUnavailable from "../MapUnavailable/MapUnavailable";
 import { Marker, MarkerClusterer } from "@googlemaps/markerclusterer";
 
 type MapProps = {
@@ -16,9 +17,9 @@ type MapProps = {
 
 export default function Map({ children, ...props }: MapProps) {
   return (
-    <APIProvider apiKey={process.env.GOOGLE_MAPS_API_KEY ?? ''}>
+    <MapsProvider fallback={<MapUnavailable />}>
       <MapWithApiKeyProvided {...props}>{children}</MapWithApiKeyProvided>
-    </APIProvider>
+    </MapsProvider>
   )
 }
 

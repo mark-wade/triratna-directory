@@ -1,4 +1,8 @@
-import { VIEW_TRANSITION_INTERRUPTED, describe } from "./errorReporting";
+import {
+  VIEW_TRANSITION_INTERRUPTED,
+  describe,
+  isGoogleMapsError,
+} from "./errorReporting";
 
 // As reported to Sentry (TRIRATNA-DIRECTORY-3, 7, 8, 9, F, J and M)
 test.each([
@@ -31,4 +35,18 @@ test.each([
   [new Event("abort"), "Event (abort)"],
 ])("describes a thrown %p", (value, description) => {
   expect(describe(value)).toBe(description);
+});
+
+const APP = "https://triratna.directory/triratna-directory.js";
+const MAPS = "https://maps.googleapis.com/maps-api-v3/api/js/67/1d/intl/en_gb/main.js";
+
+test.each([
+  ["thrown by Google's code", [APP, MAPS], true],
+  ["thrown by the app, called by Google's code", [MAPS, APP], false],
+  ["without a stack", [], false],
+])("recognises a Google Maps error: %s", (_, filenames, expected) => {
+  const frames = filenames.map((filename) => ({ filename }));
+  expect(
+    isGoogleMapsError({ exception: { values: [{ stacktrace: { frames } }] } })
+  ).toBe(expected);
 });

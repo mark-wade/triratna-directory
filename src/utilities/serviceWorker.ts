@@ -1,4 +1,9 @@
 import { reportError } from "./errorReporting";
+import {
+  hasOpenForm,
+  reloadOnNewVersion,
+  shouldRefreshOldPage,
+} from "./pageRefresh";
 import { registrationDetails, shouldReportFailure } from "./registrationFailure";
 
 // People tend to add the app to their home screen and never reload it, so a new deploy would
@@ -10,22 +15,18 @@ import { registrationDetails, shouldReportFailure } from "./registrationFailure"
 //
 // Each time the app comes back to the foreground it also checks for a new version, so it is ready
 // to switch to the next time (or, if registering failed, tries registering again).
+//
+// A page that has been open for too long is also reloaded when it comes back to the foreground,
+// even without a new version (see pageRefresh.ts). Neither happens while a form is open.
 export function registerServiceWorker() {
   // Not in development, where a cached app would hide changes being made
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
     return;
   }
 
-  // Only reload when a new version takes over from an old one - not when the very first service
-  // worker starts controlling the page, which changes nothing
-  const hadController = navigator.serviceWorker.controller !== null;
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hadController && !reloading) {
-      reloading = true;
-      window.location.reload();
-    }
-  });
+  const reloadIfReady = reloadOnNewVersion(navigator.serviceWorker, () =>
+    window.location.reload()
+  );
 
   // Registering downloads service-worker.js, which can fail on a dropped connection or if iOS
   // suspends the app mid-download. The app works without it (just not offline), so a failure is
@@ -67,6 +68,14 @@ export function registerServiceWorker() {
     if (document.visibilityState !== "visible") {
       return;
     }
+    if (reloadIfReady()) {
+      return;
+    }
+    // Switching to a waiting version reloads the page too, so there's no need to do both
+    if (!registration?.waiting && shouldRefreshOldPage() && !hasOpenForm()) {
+      window.location.reload();
+      return;
+    }
     if (!registration) {
       if (!registering) {
         register();
@@ -82,7 +91,11 @@ export function registerServiceWorker() {
 
 function activateWaitingVersion(registration: ServiceWorkerRegistration) {
   // Only when an old version is running - a first install activates by itself
-  if (registration.waiting && navigator.serviceWorker.controller) {
+  if (
+    registration.waiting &&
+    navigator.serviceWorker.controller &&
+    !hasOpenForm()
+  ) {
     registration.waiting.postMessage("skipWaiting");
   }
 }

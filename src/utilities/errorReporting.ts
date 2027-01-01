@@ -68,6 +68,20 @@ export function reportError(
   });
 }
 
+// Once Google has refused to draw a map, its own code fails in ways that say nothing about why. The
+// refusal is reported instead (see mapsRefusal.ts).
+export function ignoreGoogleMapsErrors() {
+  Sentry.addEventProcessor((event) =>
+    isGoogleMapsError(event as Sentry.ErrorEvent) ? null : event
+  );
+}
+
+// Whether the error was thrown by Google's code, going by the innermost frame, which is last
+export function isGoogleMapsError(event: Pick<Sentry.ErrorEvent, "exception">) {
+  const frame = event.exception?.values?.[0]?.stacktrace?.frames?.at(-1);
+  return frame?.filename?.includes("maps.googleapis.com/") ?? false;
+}
+
 export function describe(value: unknown): string {
   if (value === undefined || value === null) {
     return String(value);
